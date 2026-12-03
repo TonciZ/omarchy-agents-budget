@@ -17,8 +17,6 @@ Panel {
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property color barBackground: bar ? bar.background : Commons.Color.bar.background
-  // The shell has no warning color, so the glance pill reads the theme's own
-  // yellow from colors.toml.
   property color warning: "#c8b45a"
   FileView {
     path: Commons.Color.currentThemePath + "/colors.toml"
@@ -35,9 +33,6 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   readonly property var providers: usage.enabledProviders
-  // The selection follows the provider, not the slot it happens to sit in: a
-  // provider whose first scan lands while the panel is open would otherwise
-  // shift the list underneath you and swap out what you were reading.
   property string selectedProviderId: ""
   readonly property int providerIndex: {
     for (var i = 0; i < providers.length; i++)
@@ -48,16 +43,12 @@ Panel {
 
   property bool cursorActive: false
 
-  // Countdowns and "updated" read this instead of Date.now() so the
-  // panel keeps telling the truth while it sits open.
   property double nowMs: Date.now()
 
   readonly property var limits: limitWindows(provider)
   readonly property var models: modelRows(provider)
   readonly property var headline: bindingWindow(provider)
   readonly property var balance: provider ? (provider.balance || null) : null
-  // A prepaid account runs low the way a subscription window fills up: the
-  // last 10% of the funded credits lights the same alarm.
   readonly property bool balanceAlarming: !!balance && balance.funded > 0
     && balance.remaining / balance.funded <= 0.1
   readonly property bool alarming: limits.some(function(w) { return !isModelScoped(w) && limitLevel(w) === 2 }) || balanceAlarming
@@ -80,14 +71,6 @@ Panel {
     root.close()
   }
 
-  // ---------------------------------------------------------------- limits
-  //
-  // Both providers report the same two shapes: a short rolling session window
-  // and a long weekly one. Everything below normalizes them into one record so
-  // the meters and the hero speak a single language.
-
-  // Claude spells its windows out ("Session (5-hour)"), Codex abbreviates
-  // them ("5h window", "30m window"). Both have to land on the same record.
   function windowIsLong(text) {
     return text.indexOf("week") >= 0 || text.indexOf("7-day") >= 0 || text.indexOf("seven") >= 0
       || text.indexOf("month") >= 0 || text.indexOf("30-day") >= 0
@@ -113,10 +96,6 @@ Panel {
     return plain === "" ? "Limit" : plain
   }
 
-  // A collector that already knows which window a limit belongs to says so,
-  // and that beats reading it back out of the label: a model-scoped limit is
-  // titled after its model, and a name like "Opus 5 (1M context)" would parse
-  // as a one-minute window.
   function limitWindow(label, percent, resetAt, title) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
@@ -139,19 +118,12 @@ Panel {
     return out
   }
 
-  // A model-scoped window ("Fable Weekly") is a slice of the account's
-  // weekly limit, not a pool of its own: on Max, Fable may use up to half of
-  // the week. Filling it only means "switch model", so it never alarms or
-  // counts as the binding limit. It shows as a hint instead (2026-11-20).
   function isModelScoped(w) {
     if (!w) return false
     var t = w.title
     return t !== "Session" && t !== "Weekly" && t !== "Monthly" && t !== "Limit"
   }
 
-  // The window that decides how much room is left — the fullest one, since
-  // that is what stops the next prompt. Model-scoped windows only count when
-  // there is nothing else.
   function bindingWindow(p) {
     var windows = limitWindows(p)
     var best = null
@@ -164,8 +136,6 @@ Panel {
     return best
   }
 
-  // Model-scoped windows of the selected provider at the warning level or
-  // above: named under "Closest to limit" with the reset time.
   function cappedScoped(p) {
     return limitWindows(p).filter(function(w) { return isModelScoped(w) && limitLevel(w) >= 1 })
   }
@@ -174,8 +144,6 @@ Panel {
     return String(w.title).replace(/\s+(Weekly|Monthly|Session)$/, "")
   }
 
-  // Session windows run out fast, so they warn earlier than weekly ones:
-  // yellow then red at 70/80% for a session, 85/90% for anything longer.
   function limitLevel(w) {
     if (!w || !(w.percent >= 0)) return 0
     var session = w.title === "Session"
@@ -189,19 +157,8 @@ Panel {
     return level === 2 ? root.urgent : level === 1 ? root.warning : normal
   }
 
-  // ---------------------------------------------------------------- budget
-  //
-  // A running daily allowance against the weekly window: a seventh of the week
-  // per day, with anything unused carried forward. Days run from the weekly
-  // reset's local time of day to the same time the next day, so the week is
-  // exactly seven days and nothing about the reset is hardcoded: it comes from
-  // the weekly window's resetAt on every refresh. The weekly figure at each
-  // day's start lives in budget.json so the graph can show what each day used.
-
   readonly property string budgetDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/"
 
-  // The plan the weekly window belongs to, from the Claude record. Every
-  // refresh rebuilds the record, which is the second look a new plan needs.
   readonly property string budgetPlan: claudeProvider ? String(claudeProvider.tierLabel || "") : ""
   onClaudeProviderChanged: {
     budgetAll.recordBudget()
@@ -221,8 +178,6 @@ Panel {
     path: root.scopedSlug !== "" ? root.budgetDir + "budget-" + root.scopedSlug + ".json" : ""
   }
 
-  // Claude Code's default model ("model" in settings.json, which /model also
-  // writes). A session started with --model is not visible here.
   readonly property string claudeSettingsPath: (Quickshell.env("CLAUDE_CONFIG_DIR") || Quickshell.env("HOME") + "/.claude") + "/settings.json"
   property string defaultModel: ""
 
@@ -237,8 +192,6 @@ Panel {
     }
   }
 
-  // The default model draws from the scoped window (model "fable",
-  // "claude-fable-5-2", ...): that budget leads. Anything else: all models.
   readonly property bool useScoped: !!scopedWindow && scopedSlug !== ""
     && defaultModel.toLowerCase().indexOf(scopedSlug) >= 0
   readonly property var activeTrack: useScoped ? budgetScoped : budgetAll
@@ -250,10 +203,6 @@ Panel {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")
   }
 
-  // The eight boundaries of the week's seven days, oldest first, ending at the
-  // reset itself. Stepping back a calendar day at a time keeps every boundary
-  // on the reset's local clock time, so a DST change gives one 23h or 25h day
-  // (a clock time the change skips lands just after the gap).
   function budgetBounds(resetMs) {
     var out = [resetMs]
     for (var i = 1; i <= 7; i++) {
@@ -264,20 +213,12 @@ Panel {
     return out
   }
 
-  // Which of the seven days ms falls in, clamped to the week.
   function budgetIndex(bounds, ms) {
     for (var i = 0; i < 7; i++)
       if (ms < bounds[i + 1]) return i
     return 6
   }
 
-  // A day is named and stored after the date it mostly covers: the date it
-  // ends on when the reset is in the afternoon or evening (Sat 21:00 to Sun
-  // 21:00 is Sunday), the date it starts on when the reset is before noon
-  // (Sun 09:00 to Mon 09:00 is Sunday). The boundaries step a calendar day at
-  // a time. The dates are counted back on the calendar rather than read off
-  // the boundaries, so a DST gap that pushes a boundary past midnight cannot
-  // give two days the same name.
   function budgetKey(bounds, index) {
     var reset = new Date(bounds[7])
     var late = reset.getHours() * 60 + reset.getMinutes() >= 12 * 60
@@ -306,11 +247,6 @@ Panel {
     return Math.max(1, minutes) + "m"
   }
 
-  // ---------------------------------------------------------------- balance
-  //
-  // Prepaid agents report a credit ledger instead of rate-limit windows: the
-  // record's balance object carries remaining, funded, and spent amounts.
-
   function currencyPrefix(currency) {
     var code = String(currency || "USD").toUpperCase()
     if (code === "USD") return "$"
@@ -332,10 +268,6 @@ Panel {
     return text
   }
 
-  // ---------------------------------------------------------------- content
-
-  // The plan you pay for, under the name of the tool it pays for. Limits live
-  // in their own section; the hero just says what this is.
   function heroMeta(p) {
     if (!p) return ""
     if (String(p.usageStatusText || "") !== "") return p.usageStatusText
@@ -344,8 +276,6 @@ Panel {
     return tier.charAt(0).toUpperCase() + tier.slice(1)
   }
 
-  // Local calendar date, recomputed from nowMs so a panel left open across
-  // midnight moves the "Today" row with the clock.
   function todayDate() {
     var now = new Date(root.nowMs)
     return now.getFullYear()
@@ -371,9 +301,6 @@ Panel {
       ? String(day.date)
       : dayName(day.date) + " " + (parsed.getMonth() + 1) + "/" + parsed.getDate()
     var text = label + " · " + usage.formatTokenCount(Number(day.messageCount || 0)) + " tokens"
-    // Prompt and session counts only exist for today, so they ride along here
-    // instead of taking a section of their own. Billing-API agents never
-    // count prompts, and "0 prompts" would read as a quiet day, not a gap.
     if (today && provider && provider.hasPromptStats !== false)
       text += " · " + Number(provider.todayPrompts || 0) + " prompts · "
         + Number(provider.todaySessions || 0) + " sessions"
@@ -417,7 +344,6 @@ Panel {
       + " · cache write " + usage.formatTokenCount(row.cacheWrite)
   }
 
-  // Only speaks up when the numbers cover more than this machine.
   function footerText() {
     if (usage.syncStatusText !== "") return usage.syncStatusText
     if (provider && provider.syncEnabled && provider.syncDeviceCount > 0)
@@ -425,9 +351,6 @@ Panel {
     return ""
   }
 
-  // Agents that ship a white mark carry an `assets/<id>-light.svg` twin for
-  // light surfaces; marks that work on both (Claude's brand-orange) ship one
-  // file. The luminance check decides which candidate to try first.
   function colorChannelLuminance(value) {
     var channel = Number(value)
     if (!isFinite(channel)) return 0
@@ -440,9 +363,6 @@ Panel {
       + 0.0722 * colorChannelLuminance(color.b)
   }
 
-  // Marks resolve by convention, so a new agent's data file needs nothing
-  // from this panel: assets/<id>.svg if it ships one, the module's bar glyph
-  // if it doesn't.
   function iconCandidatesForProvider(p, surfaceColor) {
     if (!p) return []
     var candidates = []
@@ -452,9 +372,6 @@ Panel {
     return candidates
   }
 
-  // Nothing to report, nothing in the bar: Bar.qml collapses a slot whose item
-  // is invisible, so the icon appears the moment the first scan finds usage and
-  // stays away entirely on a machine that has never run either CLI.
   visible: providers.length > 0
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -484,12 +401,6 @@ Panel {
     function next(): string { root.selectProvider(root.providerIndex + 1); return "ok" }
   }
 
-  // ---------------------------------------------------------------- glance
-  //
-  // The bar button shows Claude's session and weekly meters inline, whichever
-  // provider the panel has selected. Without Claude limits (signed out, no
-  // record yet) or on a vertical bar it falls back to the plain glyph.
-
   readonly property var claudeProvider: {
     for (var i = 0; i < providers.length; i++)
       if (providers[i].providerId === "claude") return providers[i]
@@ -505,7 +416,6 @@ Panel {
 
   readonly property var sessionWindow: glanceWindow("Session")
   readonly property var weeklyWindow: glanceWindow("Weekly")
-  // Claude's model-scoped window (Fable Weekly), if the account has one.
   readonly property var scopedWindow: {
     for (var i = 0; i < claudeLimits.length; i++)
       if (isModelScoped(claudeLimits[i])) return claudeLimits[i]
@@ -514,10 +424,6 @@ Panel {
   readonly property string scopedSlug: scopedWindow ? scopedName(scopedWindow).toLowerCase() : ""
   readonly property bool showGlance: !button.vertical && (!!sessionWindow || !!activeWeekly)
 
-  // Two remembered switches in the budget section (middle click flips the
-  // first): the pill shows what is left today as one battery instead of the
-  // 5h/week split, and that battery reads either the actual weekly percent
-  // left or today's budget scaled to 100.
   readonly property string viewPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/view.json"
   property bool batteryView: false
   property bool batteryScaled: false
@@ -538,7 +444,6 @@ Panel {
     }
   }
 
-  // The budget graph's view: today's share (default) or the week's balance.
   property bool graphBalance: false
 
   function setView(battery, scaled) {
@@ -567,9 +472,6 @@ Panel {
     : batteryScaled ? String(Math.round(batteryFraction * 100))
     : budgetPercent(batteryLeft)
 
-  // The battery's 5h strip: a line along the bottom filled to the session
-  // percent, with a tick at how far through the 5 hours the clock is. Fill
-  // past the tick means the session is going faster than it lasts.
   readonly property real sessionSpanMs: 5 * 3600 * 1000
   readonly property bool showSessionStrip: showBattery && !!sessionWindow && sessionWindow.resetAt !== ""
   readonly property real sessionElapsed: {
@@ -577,11 +479,6 @@ Panel {
     return ms > 0 ? clamp(1 - ms / sessionSpanMs, 0, 1) : 0
   }
 
-  // Chevrons on the strip: how fast the 5h percent rose over the last 15
-  // minutes, against the rate that would land exactly on 100% at the reset.
-  // Pointing right when faster (red at twice it, yellow from 1.4x), left when
-  // slower, none within 0.8-1.1x. Samples live in memory only; a drop in the
-  // percent is a new window and starts over.
   property var sessionSamples: []
   readonly property real burnSpanMs: 15 * 60 * 1000
 
@@ -601,7 +498,6 @@ Panel {
     var list = sessionSamples
     if (list.length < 2) return 0
     var first = list[0], last = list[list.length - 1]
-    // Under five minutes of history one whole-percent step reads as a sprint.
     if (last.t - first.t < 5 * 60 * 1000) return 0
     var rate = Math.max(0, last.p - first.p) / (last.t - first.t)
     var left = resetMsFor(sessionWindow)
@@ -610,14 +506,9 @@ Panel {
     return ratio >= 2 ? 3 : ratio >= 1.4 ? 2 : ratio >= 1.1 ? 1
       : ratio >= 0.8 ? 0 : ratio >= 0.5 ? -1 : ratio >= 0.2 ? -2 : -3
   }
-  // The strip takes whichever is louder: the burn rate or the 5h limit level.
   readonly property int stripLevel: Math.max(limitLevel(sessionWindow), burnLevel >= 3 ? 2 : burnLevel === 2 ? 1 : 0)
   readonly property color stripColor: stripLevel === 2 ? urgent : stripLevel === 1 ? warning : button.foreground
 
-  // A window that resets while nothing refreshes should read 0%, not its
-  // stale figure, so the clock ticks whenever the bar shows meters
-  // or the panel is open. Cheap: it only re-evaluates text bindings, and a
-  // stale "resets in 2h" on an open panel is worse than a timer.
   Timer {
     interval: 30000
     running: root.opened || root.showGlance
@@ -641,9 +532,6 @@ Panel {
       else root.toggle()
     }
 
-    // One pill split in two: 5h on top, week below. Each half is a fill with
-    // its label on the left and percentage on the right, both inverted where
-    // the fill covers them. The 5h label is the time to reset.
     Item {
       id: pill
       visible: root.showGlance
@@ -675,9 +563,6 @@ Panel {
         PillHalf { window: root.activeWeekly; label: root.useScoped ? root.scopedSlug : "week" }
       }
 
-      // The battery: full at the start of the day, emptying from the left
-      // like a phone battery, with the number in the middle. The 5h strip
-      // takes the bottom edge when a session is running.
       Item {
         id: battery
         width: parent.width
@@ -703,7 +588,6 @@ Panel {
             NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
           }
 
-          // Drawn at the pill's own origin so the inverted text lines up.
           Item {
             x: -batteryFill.x
             width: battery.width
@@ -727,11 +611,6 @@ Panel {
         height: Style.space(6)
         color: root.track
 
-        // The fill ends in a point for faster than it lasts, a notch for
-        // slower, flat on pace, with the chevrons cut out behind the end,
-        // parallel to it. The end alone merges into the track, so it does
-        // not count as one. A short fill is drawn
-        // long enough to hold them, clear of the rounded left end.
         Canvas {
           id: sessionFill
           anchors.fill: parent
@@ -783,7 +662,6 @@ Panel {
           }
         }
 
-        // Only on pace: the chevrons already say which side of it you are.
         Rectangle {
           visible: root.burnLevel === 0
           x: Math.round(parent.width * root.sessionElapsed) - 1
@@ -806,14 +684,6 @@ Panel {
   readonly property int pillHalfHeight: Style.space(9)
   readonly property int pillPadding: Style.space(9)
 
-  // Half of the glance pill: track, fill, and the text drawn twice, the
-  // second copy in the bar background and clipped to the fill.
-  // ---------------------------------------------------------------- budget track
-  //
-  // One running daily budget against one weekly window, kept in its own file.
-  // Two run side by side: all models (budget.json) and the model-scoped window
-  // such as Fable (budget-fable.json). The default model picks which one the
-  // panel and the pill show (2026-11-20).
   component BudgetTrack: Item {
     id: track
     property var source: null
@@ -851,10 +721,6 @@ Panel {
       if (!isFinite(reset)) return
       var bounds = root.budgetBounds(reset)
       var index = root.budgetIndex(bounds, root.nowMs)
-      // The reset time wobbles a little between fetches; a jump of more than
-      // an hour is a new window, and the old days no longer count. A refill
-      // that leaves the reset where it is only lowers the percent, which the
-      // Math.min below takes as today's new start.
       var fresh = !budgetState.reset || Math.abs(new Date(budgetState.reset).getTime() - reset) > 3600000
       var days = {}
       if (!fresh) {
@@ -867,13 +733,6 @@ Panel {
       for (var wk = 0; wk < 7; wk++) weekKeys.push(root.budgetKey(bounds, wk))
       var off = (budgetState.off || []).filter(function(k) { return weekKeys.indexOf(k) >= 0 })
       var key = root.budgetKey(bounds, index)
-      // A plan change (Pro to Max, or back) keeps the weekly reset but puts the
-      // percent on a new scale, often back near zero. Read as a refill it would
-      // hand today every earlier day's share at once. Instead the week restarts
-      // today: earlier days are dropped and what is left of the week is split
-      // over the days that remain. The first plan ever seen is only recorded.
-      // A new plan has to show on two refreshes in a row, so a profile that
-      // could not be read for a moment does not restart the week.
       var storedPlan = String(budgetState.plan || "")
       var pending = String(budgetState.planNext || "")
       var plan = root.budgetPlan || storedPlan
@@ -891,8 +750,6 @@ Panel {
       if (switched) {
         day = { start: w.percent, last: w.percent }
       } else if (!day) {
-        // Today starts where the last recorded day left off, or at zero on the
-        // week's first day.
         var previous = ""
         for (var k2 in days)
           if (k2 < key && k2 > previous) previous = k2
@@ -910,8 +767,6 @@ Panel {
       budgetFile.setText(JSON.stringify(budgetState, null, 2) + "\n")
     }
 
-    // budget.json without empty keys, so a week with no plan change looks the
-    // way it always did.
     function budgetStateWith(s) {
       var out = { reset: s.reset, days: s.days || {}, off: s.off || [] }
       if (s.plan) out.plan = s.plan
@@ -921,15 +776,9 @@ Panel {
     }
 
 
-    // A week restarted by a plan change counts from that day's start key and
-    // percent. Days before it get no share; the cap starts at the percent the
-    // new plan opened with.
     readonly property var budgetRebase: budgetState.rebase || null
     function budgetBeforeRebase(key) { return !!budgetRebase && key < budgetRebase.key }
 
-    // Days off: right click a day in the graph (today or later) to give it
-    // nothing, and its seventh is split evenly over the other days. Kept as
-    // date keys in budget.json and dropped once the week is over.
     function isDayOff(key) { return (budgetState.off || []).indexOf(key) >= 0 }
 
     function toggleDayOff(row) {
@@ -937,7 +786,7 @@ Panel {
       var off = (budgetState.off || []).slice()
       var at = off.indexOf(row.key)
       if (at >= 0) off.splice(at, 1)
-      else if (budgetOnDays() > 1) off.push(row.key)  // at least one day keeps the week
+      else if (budgetOnDays() > 1) off.push(row.key)
       else return
       budgetState = budgetStateWith({ reset: budgetState.reset, days: budgetState.days, off: off,
                                       plan: budgetState.plan, rebase: budgetState.rebase,
@@ -945,11 +794,6 @@ Panel {
       budgetFile.setText(JSON.stringify(budgetState, null, 2) + "\n")
     }
 
-    // Each day that is not off gets an equal share of the week (a seventh with
-    // no days off), and whatever is not used carries forward in full: by the end
-    // of day i (0-based) up to the shares of days 0..i may be used.
-    // After a plan change only the days from the restart on share what the new
-    // plan has left (1 - its opening percent).
     function budgetShares(bounds) {
       var on = []
       var live = []
@@ -965,7 +809,6 @@ Panel {
       return on.map(function(x) { return x ? pool / count : 0 })
     }
 
-    // Days that still get a share, for the "keep at least one" rule on days off.
     function budgetOnDays() {
       var w = track.source
       if (!w || w.resetAt === "") return 0
@@ -1003,7 +846,6 @@ Panel {
                     balance: 0, hasBalance: false, carried: 0, share: shares[index], off: isDayOff(key) }
         var entry = stored[key]
         if (row.future) {
-          // What the day has if every day before it ends exactly on budget.
           row.budget = cap - (index > 0 ? budgetCap(index - 1) : 0)
         } else if (row.today) {
           var start = entry ? entry.start : w.percent
@@ -1011,15 +853,10 @@ Panel {
           row.used = w.percent - start
           row.over = w.percent > cap
           row.total = w.percent
-          // Saved (+) or owed (-) from earlier days, and where today ends if
-          // nothing more is used.
           row.carried = (index > 0 ? budgetCap(index - 1) : 0) - start
           row.balance = cap - w.percent
           row.hasBalance = true
         } else if (entry) {
-          // A past day is measured against its own share, line and color
-          // alike. The carry-over decides what is left today, not how earlier
-          // days look.
           row.budget = shares[index]
           row.used = Math.max(0, entry.last - entry.start)
           row.over = row.used > shares[index] + 0.0005
@@ -1103,8 +940,6 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    // Taller than the control panels on purpose: this one is a dashboard, and
-    // the whole point is reading limits and history without scrolling.
     contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(900))
 
     PanelKeyCatcher {
@@ -1141,7 +976,6 @@ Panel {
           width: panelFlick.width
           spacing: Style.space(8)
 
-          // ---------- Hero: provider mark · name · plan ----------
           PanelHero {
             id: hero
             visible: !!root.provider
@@ -1155,11 +989,6 @@ Panel {
               Item {
                 id: heroMark
                 property var candidates: root.iconCandidatesForProvider(root.provider, root.surface)
-                // Provider objects are rebuilt on every refresh, which churns the
-                // array's identity without changing its content. Restart the fallback
-                // walk only when the URLs change: re-pointing source at a URL whose
-                // load already failed emits no statusChanged, so an identity-only
-                // reset would strand the walker on a missing -light twin.
                 property string candidatesKey: candidates.join("\n")
                 property int candidateIndex: 0
                 onCandidatesKeyChanged: candidateIndex = 0
@@ -1174,8 +1003,6 @@ Panel {
                   sourceSize.width: Style.font.display * 2
                   sourceSize.height: Style.font.display * 2
                   fillMode: Image.PreserveAspectFit
-                  // Advancing source from inside its own status change trips the
-                  // binding-loop detector; defer the step one tick.
                   onStatusChanged: if (status === Image.Error && heroMark.candidateIndex < heroMark.candidates.length)
                     Qt.callLater(function() { heroMark.candidateIndex++ })
                 }
@@ -1205,7 +1032,6 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          // ---------- Provider switch ----------
           Row {
             id: providerSwitch
             visible: root.providers.length > 1
@@ -1241,7 +1067,6 @@ Panel {
             }
           }
 
-          // ---------- Status ----------
           BorderSurface {
             visible: !!root.provider && String(root.provider.usageStatusText || "") !== ""
             width: parent.width
@@ -1266,7 +1091,6 @@ Panel {
             }
           }
 
-          // ---------- Daily budget ----------
           PanelSeparator {
             visible: budgetSection.visible
             foreground: root.foreground
@@ -1288,7 +1112,6 @@ Panel {
               fontFamily: root.fontFamily
             }
 
-            // What is left for today leads; the running totals sit beside it.
             Item {
               width: parent.width
               implicitHeight: budgetLeft.implicitHeight
@@ -1335,7 +1158,6 @@ Panel {
               fillColor: budgetSection.over ? root.urgent : root.foreground
             }
 
-            // The day ends at the weekly reset's clock time, not midnight.
             Text {
               textFormat: Text.PlainText
               width: parent.width
@@ -1380,7 +1202,6 @@ Panel {
               label: "Count today from 100"
               implicitHeight: Style.spacing.controlHeight
               titleSize: Style.font.body
-              // Only means something with the battery on.
               enabled: root.batteryView
               opacity: enabled ? 1 : 0.4
               checked: root.batteryScaled
@@ -1391,7 +1212,6 @@ Panel {
             }
           }
 
-          // ---------- Balance / limits ----------
           PanelSeparator {
             visible: balanceSection.visible || limitsSection.visible
             foreground: root.foreground
@@ -1403,8 +1223,6 @@ Panel {
             width: parent.width
             spacing: Style.space(10)
 
-            // The meter shows what is left, not what is used: a prepaid
-            // account drains toward empty rather than filling toward a cap.
             readonly property real ratio: root.balance && root.balance.funded > 0
               ? root.clamp(root.balance.remaining / root.balance.funded, 0, 1)
               : -1
@@ -1472,8 +1290,6 @@ Panel {
               fontFamily: root.fontFamily
             }
 
-            // Every limit blocks on its own, so with more than one the fullest
-            // is named: it has the least room left.
             Text {
               readonly property var closest: root.bindingWindow(root.provider)
               textFormat: Text.PlainText
@@ -1485,7 +1301,6 @@ Panel {
               font.pixelSize: Style.font.caption
             }
 
-            // A model-scoped window near its cap: not a stop, just switch model.
             Repeater {
               model: root.cappedScoped(root.provider)
 
@@ -1515,7 +1330,6 @@ Panel {
             }
           }
 
-          // ---------- Usage ----------
           PanelSeparator {
             visible: usageSection.visible
             foreground: root.foreground
@@ -1547,14 +1361,11 @@ Panel {
                 width: usageSection.width
                 day: modelData
                 ratio: Number(modelData.messageCount || 0) / usageSection.peak
-                // By date, not by position: the Claude stats-cache fallback can
-                // hand us a window that stops short of today.
                 today: String(modelData.date || "") === root.todayDate()
               }
             }
           }
 
-          // ---------- Models ----------
           PanelSeparator {
             visible: modelSection.visible
             foreground: root.foreground
@@ -1580,8 +1391,6 @@ Panel {
                 required property var modelData
                 width: modelSection.width
                 row: modelData
-                // Scaled to the heaviest model, so the top row is always full —
-                // the same scale-to-peak the weekly chart uses for its busiest day.
                 share: modelData.total / Math.max(1, root.models[0].total)
               }
             }
@@ -1604,7 +1413,6 @@ Panel {
     }
   }
 
-  // A limit window: label and percentage, meter, and reset countdown.
   component LimitRow: Column {
     id: limitRow
     property var window: null
@@ -1620,8 +1428,6 @@ Panel {
       Text {
         id: limitLabel
         textFormat: Text.PlainText
-        // A model-scoped window is titled after its model, and those names run
-        // long enough to reach the percentage, so the title gives way first.
         text: limitRow.window ? limitRow.window.title : ""
         color: root.foreground
         font.family: root.fontFamily
@@ -1667,7 +1473,6 @@ Panel {
     }
   }
 
-  // Rounded track showing the percentage of the allowance used.
   component Meter: Item {
     id: meter
     property real value: -1
@@ -1699,15 +1504,6 @@ Panel {
 
   }
 
-  // One column per day of the weekly window, in one of two views that a click
-  // switches between (remembered in view.json):
-  // - today: what each day used, with a line at the day's own seventh. Today's
-  //   column also outlines its seventh, with the part owed from earlier days
-  //   in red or the part saved earlier stacked on top, so the gap between
-  //   today's share and what today really has reads at a glance.
-  // - balance: the week's running balance after each day, above or below a
-  //   zero line. Today's point is where the day ends if nothing more is used.
-  // Days still ahead show what they get if every day before ends on budget.
   component BudgetGraph: Item {
     id: graph
     property var days: []
@@ -1740,7 +1536,6 @@ Panel {
 
     implicitHeight: graphColumn.implicitHeight
 
-    // The rows of the stats box under the graph.
     readonly property var statRows: {
       var t = todayRow
       if (!t) return []
@@ -1796,7 +1591,6 @@ Panel {
 
               readonly property real unit: height / graph.peak
 
-              // A day off is greyed out behind everything else.
               Rectangle {
                 visible: modelData.off
                 anchors.fill: parent
@@ -1811,8 +1605,6 @@ Panel {
                 color: root.track
               }
 
-              // Today's seventh as an outline, then what earlier days added
-              // to it or took from it.
               Rectangle {
                 visible: modelData.today && modelData.share > 0
                 anchors.bottom: parent.bottom
@@ -1961,7 +1753,6 @@ Panel {
 
       Item { width: 1; height: Style.space(4) }
 
-      // Today's numbers in a small box: label on the left, value on the right.
       BorderSurface {
         id: statsBox
         width: parent.width
@@ -2025,7 +1816,6 @@ Panel {
       }
     }
 
-    // Only the columns and their labels are clickable, not the stats box.
     MouseArea {
       width: parent.width
       height: statsBox.y
@@ -2039,8 +1829,6 @@ Panel {
     }
   }
 
-  // One row per day: label, bar, tokens. Today is picked out in full
-  // foreground so the week reads as a run-up to right now.
   component DayRow: Item {
     id: dayRow
     property var day: null
@@ -2115,8 +1903,6 @@ Panel {
     }
   }
 
-  // Model rows read as a table: the share bar fills the row behind the label
-  // instead of stacking under it, which keeps the whole dashboard on one screen.
   component ModelRow: Item {
     id: modelRow
     property var row: null

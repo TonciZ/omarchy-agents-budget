@@ -1,0 +1,59 @@
+# 0004. Keep panel state stable when data refreshes
+
+Status: accepted
+
+## Decision
+
+Refreshes rebuild provider objects, so the selection follows the provider id, and lists and icon candidates only reset when their content changes. Setting an icon to an address that already failed sends no new event, and changing it inside its own status handler triggers a binding loop warning. A timer updates the clock value so countdowns and the current day stay correct. The warning yellow is read from the theme file because the shell has none.
+
+## Notes moved from the code
+
+### `Main.qml`
+
+```text
+Same list, same objects: reassigning the model would tear down every
+FileView just to build identical ones.
+```
+
+### `Panel.qml`
+
+```text
+The shell has no warning color, so the glance pill reads the theme's own
+yellow from colors.toml.
+```
+
+```text
+The selection follows the provider, not the slot it happens to sit in: a
+provider whose first scan lands while the panel is open would otherwise
+shift the list underneath you and swap out what you were reading.
+```
+
+```text
+Countdowns and "updated" read this instead of Date.now() so the
+panel keeps telling the truth while it sits open.
+```
+
+```text
+Local calendar date, recomputed from nowMs so a panel left open across
+midnight moves the "Today" row with the clock.
+```
+
+```text
+A window that resets while nothing refreshes should read 0%, not its
+stale figure, so the clock ticks whenever the bar shows meters
+or the panel is open. Cheap: it only re-evaluates text bindings, and a
+stale "resets in 2h" on an open panel is worse than a timer.
+```
+
+```text
+Provider objects are rebuilt on every refresh, which churns the
+array's identity without changing its content. Restart the fallback
+walk only when the URLs change: re-pointing source at a URL whose
+load already failed emits no statusChanged, so an identity-only
+reset would strand the walker on a missing -light twin.
+```
+
+```text
+Advancing source from inside its own status change trips the
+binding-loop detector; defer the step one tick.
+```
