@@ -175,7 +175,7 @@ Panel {
   BudgetTrack {
     id: budgetScoped
     source: root.scopedWindow
-    path: root.scopedSlug !== "" ? root.budgetDir + "budget-" + root.scopedSlug + ".json" : ""
+    path: root.scopedSlug !== "" ? root.budgetDir + "budget-" + root.scopedSlug.replace(/[^a-z0-9]+/g, "-") + ".json" : ""
   }
 
   readonly property string claudeSettingsPath: (Quickshell.env("CLAUDE_CONFIG_DIR") || Quickshell.env("HOME") + "/.claude") + "/settings.json"

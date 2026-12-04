@@ -279,11 +279,49 @@ Item {
   readonly property int syncMaxDates: 1000
   readonly property int syncMaxRecentDays: 31
 
-  readonly property string syncStateDir: usageDir.replace(/\/usage$/, "")
-  readonly property string syncSnapshotPath: syncStateDir + "/sync-snapshot.json"
+  readonly property int syncMaxNameLength: 64
+  readonly property int syncDeadlineSec: 10
+
+  readonly property string syncScript: [
+    "import os, signal, stat, sys",
+    "from itertools import islice",
+    "root, own = sys.argv[1:3]",
+    "max_entries, max_files, max_bytes = map(int, sys.argv[3:6])",
+    "signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))",
+    "snapshot = sys.stdin.buffer.readline()",
+    "os.makedirs(root, exist_ok=True)",
+    "folder = os.open(root, os.O_RDONLY | os.O_DIRECTORY)",
+    "temp = '.%s.%d' % (own, os.getpid())",
+    "failed = 0",
+    "try:",
+    "  fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=folder)",
+    "  with os.fdopen(fd, 'wb') as file: file.write(snapshot)",
+    "  os.replace(temp, own, src_dir_fd=folder, dst_dir_fd=folder)",
+    "except OSError: failed = 1",
+    "finally:",
+    "  try: os.unlink(temp, dir_fd=folder)",
+    "  except OSError: pass",
+    "with os.scandir(folder) as entries: names = [entry.name for entry in islice(entries, max_entries)]",
+    "names = sorted(name for name in names if name.endswith('.json') and name != own)",
+    "found = [snapshot]",
+    "for name in names:",
+    "  if len(found) >= max_files: break",
+    "  try:",
+    "    if not stat.S_ISREG(os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode): continue",
+    "    fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_NOCTTY, dir_fd=folder)",
+    "  except OSError: continue",
+    "  try:",
+    "    info = os.fstat(fd)",
+    "    if stat.S_ISREG(info.st_mode) and info.st_size <= max_bytes:",
+    "      found.append(os.read(fd, max_bytes).replace(b'\\x1e', b''))",
+    "  except OSError: pass",
+    "  finally: os.close(fd)",
+    "sys.stdout.buffer.write(b'\\x1e'.join(found))",
+    "sys.exit(failed)"
+  ].join("\n")
   property var aggregateData: ({})
   property int syncRevision: 0
-  property bool syncRunning: false
+  readonly property bool syncRunning: syncProcess.running
   property bool syncRequestedWhileRunning: false
   property string syncStatusText: ""
   property double aggregateUpdatedAtMs: aggregateData && aggregateData.updatedAtMs ? Number(aggregateData.updatedAtMs) : 0
@@ -301,25 +339,12 @@ Item {
   }
 
   Process {
-    id: syncMkdirProcess
+    id: syncProcess
     running: false
-    onRunningChanged: root.updateSyncRunning()
+    stdinEnabled: true
+    onStarted: write(JSON.stringify(root.localSnapshot()) + "\n")
     onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        if (root.syncConfigured()) root.syncStatusText = "Usage sync mkdir failed"
-        root.finishSyncRun()
-        return
-      }
-      root.writeSyncSnapshot()
-    }
-  }
-
-  Process {
-    id: syncScanProcess
-    running: false
-    onRunningChanged: root.updateSyncRunning()
-    onExited: function(exitCode) {
-      if (exitCode !== 0 && root.syncConfigured()) root.syncStatusText = "Usage sync scan failed"
+      if (exitCode !== 0 && root.syncConfigured()) root.syncStatusText = "Usage sync failed"
       root.finishSyncRun()
     }
 
@@ -332,15 +357,6 @@ Item {
       waitForEnd: true
       onStreamFinished: if (text.trim() !== "") console.warn("agents/sync", text.trim())
     }
-  }
-
-  FileView {
-    id: syncSnapshotFile
-    path: root.syncSnapshotPath
-    watchChanges: false
-    atomicWrites: true
-    blockWrites: true
-    printErrors: false
   }
 
   FileView {
@@ -373,10 +389,6 @@ Item {
     }
   }
 
-  function updateSyncRunning() {
-    root.syncRunning = syncMkdirProcess.running || syncScanProcess.running
-  }
-
   function scheduleSync() {
     if (!syncConfigured()) return
     syncDebounce.restart()
@@ -391,33 +403,9 @@ Item {
 
     syncRequestedWhileRunning = false
     syncStatusText = ""
-    syncMkdirProcess.command = ["mkdir", "-p", root.syncEffectiveDir, root.syncStateDir]
-    syncMkdirProcess.running = true
-  }
-
-  function writeSyncSnapshot() {
-    if (!syncConfigured()) {
-      finishSyncRun()
-      return
-    }
-    syncSnapshotFile.setText(JSON.stringify(localSnapshot(), null, 2) + "\n")
-    Qt.callLater(root.startSyncScan)
-  }
-
-  function startSyncScan() {
-    if (!syncConfigured()) {
-      finishSyncRun()
-      return
-    }
-    var script = "dir=$0; maxFiles=$1; maxBytes=$2; maxEntries=$3; own=$4; name=$5; [[ -d \"$dir\" ]] || exit 0; n=0; "
-      + "cp -- \"$own\" \"$own.$$\" && mv -fT -- \"$own.$$\" \"$dir/$name\" || { rm -f -- \"$own.$$\"; exit 1; }; "
-      + "while IFS= read -r -d '' f; do (( n++ < maxFiles )) || break; "
-      + "head -c \"$maxBytes\" -- \"$f\" | tr -d '\\036'; printf '\\036'; "
-      + "done < <(find \"$dir\" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | head -z -n \"$maxEntries\" "
-      + "| find -files0-from - -maxdepth 0 -type f -name '*.json' -size -$(( maxBytes / 1024 + 1 ))k -print0 | sort -z)"
-    syncScanProcess.command = ["bash", "-c", script, root.syncEffectiveDir, String(syncMaxFiles), String(syncMaxFileBytes), String(syncMaxEntries),
-      root.syncSnapshotPath, root.syncEffectiveFileName]
-    syncScanProcess.running = true
+    syncProcess.command = ["timeout", "-k", "2", String(syncDeadlineSec), "/usr/bin/python3", "-I", "-c", syncScript,
+      syncEffectiveDir, syncEffectiveFileName, String(syncMaxEntries), String(syncMaxFiles), String(syncMaxFileBytes)]
+    syncProcess.running = true
   }
 
   function finishSyncRun() {
@@ -455,6 +443,7 @@ Item {
   }
 
   function parseSyncScanOutput(output) {
+    if (!syncConfigured() || String(output || "") === "") return
     var files = String(output || "").split("\x1e").slice(0, syncMaxFiles)
     var snapshots = []
     for (var i = 0; i < files.length; i++) {
@@ -587,7 +576,7 @@ Item {
         if (!providers[providerId] && Object.keys(providers).length >= syncMaxProviders) continue
         var acc = providerAcc(providerId)
         acc.devices[device] = true
-        if (acc.providerName === "") acc.providerName = textValue(stats.providerName)
+        if (acc.providerName === "") acc.providerName = textValue(stats.providerName).slice(0, syncMaxNameLength)
         acc.ready = acc.ready || stats.ready === true
         acc.hasLocalStats = acc.hasLocalStats || stats.hasLocalStats !== false
         acc.hasPromptStats = acc.hasPromptStats || stats.hasPromptStats !== false
