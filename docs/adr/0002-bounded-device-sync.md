@@ -4,7 +4,7 @@ Status: accepted
 
 ## Decision
 
-Anyone who can write to the shared folder decides what the shell reads, so the number and size of files, models and dates are limited, and links and devices are skipped. Device numbers are added together, but account numbers use the highest value because every device has the same copy. Rate limits and balances are never merged. Old field names and missing fields stay supported so machines with different versions can sync.
+Anyone who can write to the shared folder decides what the shell reads, so the number and size of files, models and dates are limited, and links and devices are skipped. The folder scan itself stops after a fixed number of entries, before sorting. Provider and model names from snapshots are checked and kept in maps without inherited properties, so a name like `constructor` cannot break the merge. Each file counts as one snapshot whatever text it contains, and the merged provider list is limited too. This machine's own snapshot is written in the private state folder and then moved into the shared one, which replaces a planted link instead of writing through it. Device numbers are added together, but account numbers use the highest value because every device has the same copy. Rate limits and balances are never merged. Old field names and missing fields stay supported so machines with different versions can sync.
 
 ## Notes moved from the code
 

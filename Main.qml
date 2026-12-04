@@ -271,6 +271,7 @@ Item {
   readonly property string syncEffectiveDir: expandPath(syncDir)
   readonly property string syncEffectiveFileName: safeSnapshotFileName(syncFileName, syncDeviceId)
   readonly property string syncEffectiveDeviceId: safeDeviceId(syncDeviceId || syncEffectiveFileName.replace(/\.json$/i, ""))
+  readonly property int syncMaxEntries: 512
   readonly property int syncMaxFiles: 16
   readonly property int syncMaxFileBytes: 131072
   readonly property int syncMaxProviders: 32
@@ -278,7 +279,8 @@ Item {
   readonly property int syncMaxDates: 1000
   readonly property int syncMaxRecentDays: 31
 
-  readonly property string syncSnapshotPath: syncConfigured() ? syncEffectiveDir + "/" + syncEffectiveFileName : home + "/.cache/omarchy/agents-disabled.json"
+  readonly property string syncStateDir: usageDir.replace(/\/usage$/, "")
+  readonly property string syncSnapshotPath: syncStateDir + "/sync-snapshot.json"
   property var aggregateData: ({})
   property int syncRevision: 0
   property bool syncRunning: false
@@ -337,6 +339,7 @@ Item {
     path: root.syncSnapshotPath
     watchChanges: false
     atomicWrites: true
+    blockWrites: true
     printErrors: false
   }
 
@@ -388,7 +391,7 @@ Item {
 
     syncRequestedWhileRunning = false
     syncStatusText = ""
-    syncMkdirProcess.command = ["mkdir", "-p", root.syncEffectiveDir]
+    syncMkdirProcess.command = ["mkdir", "-p", root.syncEffectiveDir, root.syncStateDir]
     syncMkdirProcess.running = true
   }
 
@@ -406,11 +409,14 @@ Item {
       finishSyncRun()
       return
     }
-    var script = "dir=$0; maxFiles=$1; maxBytes=$2; [[ -d \"$dir\" ]] || exit 0; n=0; "
+    var script = "dir=$0; maxFiles=$1; maxBytes=$2; maxEntries=$3; own=$4; name=$5; [[ -d \"$dir\" ]] || exit 0; n=0; "
+      + "cp -- \"$own\" \"$own.$$\" && mv -fT -- \"$own.$$\" \"$dir/$name\" || { rm -f -- \"$own.$$\"; exit 1; }; "
       + "while IFS= read -r -d '' f; do (( n++ < maxFiles )) || break; "
-      + "printf '===%s===\\n' \"$f\"; head -c \"$maxBytes\" -- \"$f\"; printf '\\n=== EOM ===\\n'; "
-      + "done < <(find \"$dir\" -maxdepth 1 -type f -name '*.json' -size -$(( maxBytes / 1024 + 1 ))k -print0 | sort -z)"
-    syncScanProcess.command = ["bash", "-c", script, root.syncEffectiveDir, String(syncMaxFiles), String(syncMaxFileBytes)]
+      + "head -c \"$maxBytes\" -- \"$f\" | tr -d '\\036'; printf '\\036'; "
+      + "done < <(find \"$dir\" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | head -z -n \"$maxEntries\" "
+      + "| find -files0-from - -maxdepth 0 -type f -name '*.json' -size -$(( maxBytes / 1024 + 1 ))k -print0 | sort -z)"
+    syncScanProcess.command = ["bash", "-c", script, root.syncEffectiveDir, String(syncMaxFiles), String(syncMaxFileBytes), String(syncMaxEntries),
+      root.syncSnapshotPath, root.syncEffectiveFileName]
     syncScanProcess.running = true
   }
 
@@ -449,40 +455,17 @@ Item {
   }
 
   function parseSyncScanOutput(output) {
-    var lines = String(output || "").split("\n")
+    var files = String(output || "").split("\x1e").slice(0, syncMaxFiles)
     var snapshots = []
-    var currentPath = ""
-    var currentJson = []
-
-    function flush() {
-      if (currentPath === "") return
-      var raw = currentJson.join("\n").trim()
+    for (var i = 0; i < files.length; i++) {
+      if (files[i].trim() === "") continue
       try {
-        var parsed = JSON.parse(raw)
+        var parsed = JSON.parse(files[i])
         if (parsed && parsed.providers) snapshots.push(parsed)
       } catch (e) {
-        console.warn("agents/sync", "Ignoring bad snapshot", currentPath, e)
+        console.warn("agents/sync", "Ignoring bad snapshot", e)
       }
-      currentPath = ""
-      currentJson = []
     }
-
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i]
-      var start = line.match(/^===(.+)===$/)
-      if (start && line !== "=== EOM ===") {
-        flush()
-        currentPath = start[1]
-        currentJson = []
-        continue
-      }
-      if (line === "=== EOM ===") {
-        flush()
-        continue
-      }
-      if (currentPath !== "") currentJson.push(line)
-    }
-    flush()
 
     aggregateData = aggregateSnapshots(snapshots)
     syncStatusText = ""
@@ -498,7 +481,24 @@ Item {
     }
   }
 
+  function createMap() {
+    return Object.create(null)
+  }
+
+  function textValue(value) {
+    return typeof value === "string" || typeof value === "number" ? String(value) : ""
+  }
+
+  function safeKey(key) {
+    return key.length > 0 && key.length <= 200 && !/[\x00-\x1f\x7f]/.test(key) && !(key in Object.prototype)
+  }
+
+  function safeProviderId(id) {
+    return safeKey(id) && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(id)
+  }
+
   function numberValue(value) {
+    if (value && typeof value === "object") return 0
     var n = Number(value || 0)
     return isFinite(n) ? Math.round(n) : 0
   }
@@ -536,7 +536,7 @@ Item {
 
   function plainKeys(value, max) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return []
-    return Object.keys(value).slice(0, max)
+    return Object.keys(value).filter(safeKey).slice(0, max)
   }
 
   function plainArray(value, max) {
@@ -545,12 +545,12 @@ Item {
 
   function aggregateSnapshots(snapshots) {
     var dates = recentDateStrings()
-    var devices = {}
-    var providers = {}
+    var devices = createMap()
+    var providers = createMap()
 
     function providerAcc(id) {
       if (providers[id]) return providers[id]
-      var recentByDay = {}
+      var recentByDay = createMap()
       for (var d = 0; d < dates.length; d++) recentByDay[dates[d]] = 0
       providers[id] = {
         providerId: id,
@@ -561,49 +561,54 @@ Item {
         todayPrompts: 0,
         todaySessions: 0,
         todayTotalTokens: 0,
-        todayTokensByModel: ({}),
+        todayTokensByModel: createMap(),
         recentByDay: recentByDay,
         totalPrompts: 0,
         totalSessions: 0,
         activeDays: 0,
-        activeDates: ({}),
-        modelUsage: ({}),
-        devices: ({})
+        activeDates: createMap(),
+        modelUsage: createMap(),
+        devices: createMap()
       }
       return providers[id]
     }
 
     for (var i = 0; i < snapshots.length; i++) {
       var snapshot = snapshots[i]
-      var device = safeDeviceId(snapshot.deviceId || "device")
+      var device = safeDeviceId(textValue(snapshot.deviceId) || "device")
       devices[device] = true
       var snapshotProviders = snapshot.providers
       var providerIds = plainKeys(snapshotProviders, syncMaxProviders)
       for (var pi = 0; pi < providerIds.length; pi++) {
         var providerId = providerIds[pi]
+        if (!safeProviderId(providerId)) continue
         var stats = snapshotProviders[providerId]
         if (!stats || typeof stats !== "object") continue
-        var acc = providerAcc(String(providerId))
+        if (!providers[providerId] && Object.keys(providers).length >= syncMaxProviders) continue
+        var acc = providerAcc(providerId)
         acc.devices[device] = true
-        if (stats.providerName && acc.providerName === "") acc.providerName = String(stats.providerName)
+        if (acc.providerName === "") acc.providerName = textValue(stats.providerName)
         acc.ready = acc.ready || stats.ready === true
         acc.hasLocalStats = acc.hasLocalStats || stats.hasLocalStats !== false
         acc.hasPromptStats = acc.hasPromptStats || stats.hasPromptStats !== false
-        var additive = String(stats.scope || "device") !== "account"
+        var additive = textValue(stats.scope) !== "account"
         acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
         acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
         acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
         acc.totalPrompts = combineNumber(additive, acc.totalPrompts, stats.totalPrompts)
         acc.totalSessions = combineNumber(additive, acc.totalSessions, stats.totalSessions)
         var activeDates = plainArray(stats.activeDates, syncMaxDates)
-        for (var ad = 0; ad < activeDates.length; ad++) acc.activeDates[String(activeDates[ad])] = true
+        for (var ad = 0; ad < activeDates.length; ad++) {
+          var activeDate = textValue(activeDates[ad])
+          if (activeDate !== "") acc.activeDates[activeDate] = true
+        }
         acc.activeDays = Math.max(acc.activeDays, numberValue(stats.activeDays))
         combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
 
         var recent = plainArray(stats.recentDays, syncMaxRecentDays)
         for (var r = 0; r < recent.length; r++) {
           var day = recent[r] || {}
-          var date = String(day.date || "")
+          var date = textValue(day.date)
           if (acc.recentByDay[date] !== undefined)
             acc.recentByDay[date] = combineNumber(additive, acc.recentByDay[date], day.messageCount)
         }
@@ -622,7 +627,7 @@ Item {
       }
     }
 
-    var outProviders = {}
+    var outProviders = createMap()
     for (var id in providers) {
       var acc = providers[id]
       var recentDays = []
@@ -680,7 +685,7 @@ Item {
   }
 
   function localSnapshot() {
-    var providerMap = {}
+    var providerMap = createMap()
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
       if (!record || !record.id) continue
