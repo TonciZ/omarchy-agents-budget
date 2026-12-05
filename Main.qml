@@ -323,13 +323,14 @@ Item {
   property int syncRevision: 0
   readonly property bool syncRunning: syncProcess.running
   property bool syncRequestedWhileRunning: false
+  property string syncRunConfig: ""
   property string syncStatusText: ""
   property double aggregateUpdatedAtMs: aggregateData && aggregateData.updatedAtMs ? Number(aggregateData.updatedAtMs) : 0
 
   onSyncEnabledChanged: syncSettingsChanged()
   onSyncDirChanged: syncSettingsChanged()
-  onSyncFileNameChanged: if (syncConfigured()) scheduleSync()
-  onSyncDeviceIdChanged: if (syncConfigured()) scheduleSync()
+  onSyncFileNameChanged: syncSettingsChanged()
+  onSyncDeviceIdChanged: syncSettingsChanged()
 
   Timer {
     id: syncDebounce
@@ -344,7 +345,7 @@ Item {
     stdinEnabled: true
     onStarted: write(JSON.stringify(root.localSnapshot()) + "\n")
     onExited: function(exitCode) {
-      if (exitCode !== 0 && root.syncConfigured()) root.syncStatusText = "Usage sync failed"
+      if (exitCode !== 0 && root.syncRunIsCurrent()) root.syncStatusText = "Usage sync failed"
       root.finishSyncRun()
     }
 
@@ -377,15 +378,24 @@ Item {
     return root.syncEnabled === true && String(root.syncDir || "").trim() !== ""
   }
 
+  function currentSyncConfig() {
+    return syncConfigured() ? syncEffectiveDir + "\x1f" + syncEffectiveFileName : ""
+  }
+
+  function syncRunIsCurrent() {
+    return syncRunConfig !== "" && syncRunConfig === currentSyncConfig()
+  }
+
   function syncSettingsChanged() {
+    if (syncRunning && !syncRunIsCurrent()) syncProcess.running = false
+    aggregateData = ({})
+    syncStatusText = ""
+    syncRevision++
     if (syncConfigured()) {
       scheduleSync()
     } else {
       syncDebounce.stop()
       syncRequestedWhileRunning = false
-      aggregateData = ({})
-      syncStatusText = ""
-      syncRevision++
     }
   }
 
@@ -403,13 +413,14 @@ Item {
 
     syncRequestedWhileRunning = false
     syncStatusText = ""
+    syncRunConfig = currentSyncConfig()
     syncProcess.command = ["timeout", "-k", "2", String(syncDeadlineSec), "/usr/bin/python3", "-I", "-c", syncScript,
       syncEffectiveDir, syncEffectiveFileName, String(syncMaxEntries), String(syncMaxFiles), String(syncMaxFileBytes)]
     syncProcess.running = true
   }
 
   function finishSyncRun() {
-    if (syncRequestedWhileRunning && syncConfigured()) {
+    if ((syncRequestedWhileRunning || !syncRunIsCurrent()) && syncConfigured()) {
       syncRequestedWhileRunning = false
       scheduleSync()
     }
@@ -443,7 +454,7 @@ Item {
   }
 
   function parseSyncScanOutput(output) {
-    if (!syncConfigured() || String(output || "") === "") return
+    if (!syncRunIsCurrent() || String(output || "") === "") return
     var files = String(output || "").split("\x1e").slice(0, syncMaxFiles)
     var snapshots = []
     for (var i = 0; i < files.length; i++) {
