@@ -323,7 +323,8 @@ Item {
   property int syncRevision: 0
   readonly property bool syncRunning: syncProcess.running
   property bool syncRequestedWhileRunning: false
-  property string syncRunConfig: ""
+  property int syncConfigRevision: 0
+  property int syncRunRevision: -1
   property string syncStatusText: ""
   property double aggregateUpdatedAtMs: aggregateData && aggregateData.updatedAtMs ? Number(aggregateData.updatedAtMs) : 0
 
@@ -343,7 +344,10 @@ Item {
     id: syncProcess
     running: false
     stdinEnabled: true
-    onStarted: write(JSON.stringify(root.localSnapshot()) + "\n")
+    onStarted: {
+      if (root.syncRunIsCurrent()) write(JSON.stringify(root.localSnapshot()) + "\n")
+      else running = false
+    }
     onExited: function(exitCode) {
       if (exitCode !== 0 && root.syncRunIsCurrent()) root.syncStatusText = "Usage sync failed"
       root.finishSyncRun()
@@ -378,16 +382,13 @@ Item {
     return root.syncEnabled === true && String(root.syncDir || "").trim() !== ""
   }
 
-  function currentSyncConfig() {
-    return syncConfigured() ? syncEffectiveDir + "\x1f" + syncEffectiveFileName : ""
-  }
-
   function syncRunIsCurrent() {
-    return syncRunConfig !== "" && syncRunConfig === currentSyncConfig()
+    return syncConfigured() && syncRunRevision === syncConfigRevision
   }
 
   function syncSettingsChanged() {
-    if (syncRunning && !syncRunIsCurrent()) syncProcess.running = false
+    syncConfigRevision++
+    if (syncRunning) syncProcess.running = false
     aggregateData = ({})
     syncStatusText = ""
     syncRevision++
@@ -413,7 +414,7 @@ Item {
 
     syncRequestedWhileRunning = false
     syncStatusText = ""
-    syncRunConfig = currentSyncConfig()
+    syncRunRevision = syncConfigRevision
     syncProcess.command = ["timeout", "-k", "2", String(syncDeadlineSec), "/usr/bin/python3", "-I", "-c", syncScript,
       syncEffectiveDir, syncEffectiveFileName, String(syncMaxEntries), String(syncMaxFiles), String(syncMaxFileBytes)]
     syncProcess.running = true
