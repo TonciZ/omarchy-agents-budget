@@ -12,7 +12,9 @@ When Claude's token lapses ("Limits paused") or its sign-in expires ("Sign-in ex
 
 A failed limits check also keeps the last limits: the record then says `limitsStale` with a reason in `authHelpText` and an empty status. The panel shows the status card for that case too, its text starting with "Limits not updated.", with how long ago the limits were last checked. A routine pause and stale limits get a yellow card; a sign-in that is needed, or limits that are unavailable, stay red.
 
-The button's alarm colour only reaches its label, and the label is hidden while the pill shows. So a red all-models Claude limit that the pill does not draw (the week behind the battery view, or behind the Fable half of the split view) colours the battery number, or the lower half's label, red instead. Model-scoped windows stay a hint and never do this. It adds no marker, only colour on what is already there.
+The pill is red only when Claude usage is really used up: an all-models window (Session or Weekly) at 99.5% or more, the level the panel calls "capped". The owner's rule (2026-12-15): red means no more usage, so a near limit only turns a half yellow, and a spent Fable window or Fable budget never turns the pill red while other models still work. Because the pill may draw another window (the Fable half, or the battery), that state also colours the battery number or the split labels red. Over today's budget the "+N" is red only on the all-models track. The 5h strip's limit part follows the same rule; its burn-rate red at 2x is unchanged. The button's own alarm colour only reaches its icon, which the pill hides, so it is left as it is. The panel meters keep their 80/90% red.
+
+The manifest names `omarchy.agents` in `omarchy.clonedFrom`, so the shell routes the stock Agents shortcut and `toggle omarchy.agents` to this widget while it is in the bar, and enable, disable and remove swap it with the stock widget in the same bar slot.
 
 ## Notes moved from the code
 

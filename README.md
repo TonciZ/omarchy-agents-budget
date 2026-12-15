@@ -50,14 +50,19 @@ Requires Omarchy 4 (tested on 4.0.6 and 4.5.0) and a signed-in Claude Code CLI.
 omarchy plugin add https://github.com/TonciZ/omarchy-agents-budget.git --enable
 ```
 
-This replaces the stock widget, so turn that one off or you get two icons:
+The manifest names the stock Agents widget (`omarchy.agents`) as the one it
+replaces. So enabling it puts it in the stock widget's place in the bar, with
+the same settings, or in the left section if the stock one is not in the bar.
+The stock Agents shortcut and `omarchy-shell shell toggle omarchy.agents` then
+open this panel. `omarchy plugin disable io.github.tonciz.agents-budget` puts
+the stock widget back in its place, and so does
+`omarchy plugin remove io.github.tonciz.agents-budget`. Enabling
+`omarchy.agents` again swaps this one out of the bar.
 
-```bash
-omarchy plugin disable omarchy.agents
-```
-
-Remove it again with `omarchy plugin remove io.github.tonciz.agents-budget`
-and bring the stock one back with `omarchy plugin enable omarchy.agents`.
+> On an Omarchy that ignores the manifest's `clonedFrom` (4.0.2 and later
+> honour it), turn the stock widget off yourself or you get two icons:
+> `omarchy plugin disable omarchy.agents`, and bring it back after removing
+> this one with `omarchy plugin enable omarchy.agents`.
 
 ## The bar pill
 
@@ -66,20 +71,25 @@ and bring the stock one back with `omarchy plugin enable omarchy.agents`.
 ╰ week ██░░░░░░░░░░░  13% ╯
 ```
 
-| Half | Yellow from | Red from |
+| Half | Yellow from | Red |
 |---|---|---|
-| 5h session | 70% | 80% |
-| week | 85% | 90% |
+| 5h session | 70% | used up (100%) |
+| week | 85% | used up (100%) |
 
-The panel's limit meters and the bar's alarm use the same thresholds. Yellow
+Red on the pill means no more Claude usage: the 5h session or the week is
+used up. Then the battery number, or the labels of the split view, turn red
+as well, whichever window the pill draws. A model limit such as Fable never
+turns the pill red, since other models still work. The panel's limit meters
+keep their own levels (red from 80% for the 5h and 90% for the week). Yellow
 is the shell's warning color (on shells older than 4.6, your theme's `yellow`
 or `color3` in `colors.toml`), red its urgent color, so the pill follows theme
-changes. When an all-models limit is red but the pill does not draw it (the
-week behind the battery, or behind the Fable half), the pill's number or label
-turns red instead.
+changes.
 
 When Claude's token lapses or its sign-in expires, the pill shows a yellow
-"paused" or "sign in" instead of the last numbers. Without any Claude limits
+"paused" or "sign in" instead of the last numbers. After a failed limits
+check the panel shows a yellow card starting "Limits not updated." with how
+long ago the limits were last checked. A routine pause gets a yellow card
+too, and a sign-in that is needed a red one. Without any Claude limits
 (no record yet) or on a vertical bar the button falls back to the plain icon.
 
 ### Battery view
@@ -97,7 +107,8 @@ phone battery, with the number in the middle.
 **Count today from 100** picks the number on it. Off, it is the actual weekly
 percent left for today (14% budget, half used: `7%`). On, today's budget is
 split into 100 parts and it counts down from `100` to `0` (same day: `50`).
-Past the budget it shows how far over in red, with a plus (`+15.1%`). Both switches are kept in
+Past the budget it shows how far over with a plus (`+15.1%`), in red for the
+all-models budget and in the normal color for the Fable budget. Both switches are kept in
 `~/.local/state/omarchy/agents/view.json`.
 
 ### 5h momentum strip
@@ -122,7 +133,8 @@ exactly on 100% at the reset:
 | `‹` / `‹‹` / `‹‹‹` notch | under 0.8x / 0.5x / 0.2x (idle reads `‹‹‹`) | normal |
 
 The chevrons are cut out of the fill, and the whole line takes their color,
-or the 5h limit's own yellow/red at 70/80% if that is louder. When you are
+or the 5h limit's own yellow from 70% (red when the session is used up) if
+that is louder. When you are
 on pace the line ends flat and a small gap marks how much of the 5 hours has
 gone by: fill past the gap means you are using it faster than it lasts.
 
@@ -137,8 +149,9 @@ Every look the bar pill can have, captured from a live bar.
 ![Split view](screenshots/pill-split.png)
 
 **Split view** (default). 5h session on top, labelled with the time to its
-reset, and the week below. Each half fills left to right and turns yellow,
-then red, as it gets close to its limit (70% and 80% for the 5h).
+reset, and the week below. Each half fills left to right and turns yellow
+as it gets close to its limit (70% for the 5h, 85% for the week), and red
+only when it is used up.
 
 ![Battery view, percent](screenshots/pill-battery-percent.png)
 
@@ -165,8 +178,8 @@ The line turns yellow.
 ![Burning at 1.1x to 1.4x](screenshots/pill-fast1.png)
 
 **`›` Slightly fast, 1.1x to 1.4x.** The line keeps its usual color. It
-only turns yellow or red here if the 5h session itself has reached 70% or
-80%, since the limit warning wins over a calm pace.
+only turns yellow here if the 5h session itself has reached 70%, or red when
+it is used up, since the limit warning wins over a calm pace.
 
 ![Slower than the limit](screenshots/pill-slow1.png)
 
@@ -238,7 +251,7 @@ count it. The budget is shown for Claude only.
 Besides the session and the week, Anthropic can send a limit for one model,
 such as **Fable Weekly**. On Max, Fable may use up to half of the weekly
 limit. It is a slice of the week, not a pool of its own, and filling it only
-means switching to another model. So it never turns the bar button red and
+means switching to another model. So it never turns the pill red and
 is never named as "Closest to limit". It keeps its own row under LIMITS, and
 from 85% a yellow or red line there says "Fable capped (…%), switch model
 for …".
@@ -325,6 +338,7 @@ snapshot is a few KB. Anything past a limit is ignored, never an error.
 
 - Bar: left click opens the panel, right click launches your default agent
   (`omarchy default agent claude`), middle click switches the battery view.
+  Hovering the pill says what is left today and what middle click switches to.
 - Budget graph: left click switches Today and Balance views, right click a
   day marks it off.
 - Panel: `h`/`l` switch subscription, `j`/`k` scroll, `r` or Enter refresh,
