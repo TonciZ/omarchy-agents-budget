@@ -79,7 +79,9 @@ the stock widget back in its place, and so does
 Red on the pill means no more Claude usage: the 5h session or the week is
 used up. Then the battery number, or the labels of the split view, turn red
 as well, whichever window the pill draws. A model limit such as Fable never
-turns the pill red, since other models still work. The panel's limit meters
+turns the pill red, since other models still work. Two more reds were always
+there: the battery number when today's all-models budget is overspent, and the
+5h strip when you burn at 2x or more. The panel's limit meters
 keep their own levels (red from 80% for the 5h and 90% for the week). Yellow
 is the shell's warning color (on shells older than 4.6, your theme's `yellow`
 or `color3` in `colors.toml`), red its urgent color, so the pill follows theme
