@@ -343,8 +343,17 @@ snapshot is a few KB. Anything past a limit is ignored, never an error.
   Hovering the pill says what is left today and what middle click switches to.
 - Budget graph: left click switches Today and Balance views, right click a
   day marks it off.
-- Panel: `h`/`l` switch subscription, `j`/`k` scroll, `r` or Enter refresh,
-  Esc closes.
+- Panel keyboard: Tab and Shift+Tab walk the controls (the subscription
+  chips when there is more than one, the budget graph, the days, and the
+  switches) and wrap inside the panel. This differs from Omarchy's own
+  panels, where Tab moves to the neighboring bar panel; here it only does
+  that on a tab with no controls at all. A clear outline shows where you are. Enter or
+  Space presses it: on the graph it switches Today and Balance, on the days it
+  marks the chosen day off or back on (`x` or Delete too), on a switch it
+  flips it. With nothing selected Enter refreshes. On the days `h`/`l` or
+  Left/Right pick the day (today or later); everywhere else they switch
+  subscription. A held key counts once. `r` refreshes, `j`/`k` scroll, Esc
+  closes.
 - IPC: `omarchy-shell io.github.tonciz.agents-budget <open|close|toggle|refresh|next>`.
 
 ## How it works, and what can break

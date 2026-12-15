@@ -43,7 +43,72 @@ Panel {
   }
   readonly property var provider: providers.length > 0 ? providers[providerIndex] : null
 
-  property bool cursorActive: false
+  property string kbKey: ""
+  property string kbDay: ""
+  property bool kbRefused: false
+  property bool kbHeld: false
+  readonly property var kbStops: {
+    var out = []
+    if (providers.length > 1) out.push("prov")
+    if (budgetSection.visible) {
+      out.push("graph", "days", "battery")
+      if (batteryView) out.push("scaled")
+    }
+    return out
+  }
+  readonly property var kbDays: activeTrack.budgetDays.filter(function(d) { return d.today || d.future })
+  readonly property var kbDayRow: {
+    for (var i = 0; i < kbDays.length; i++)
+      if (kbDays[i].key === kbDay) return kbDays[i]
+    return kbDays.length > 0 ? kbDays[0] : null
+  }
+  onKbStopsChanged: if (kbKey !== "" && kbStops.indexOf(kbKey) < 0)
+    kbKey = kbKey === "scaled" && kbStops.indexOf("battery") >= 0 ? "battery" : ""
+
+  function moveCursor(direction) {
+    kbRefused = false
+    if (kbStops.length === 0) { switchPanel(direction); return }
+    var at = kbStops.indexOf(kbKey)
+    kbKey = kbStops[at < 0 ? (direction > 0 ? 0 : kbStops.length - 1)
+                           : (at + direction + kbStops.length) % kbStops.length]
+    revealCursor()
+  }
+
+  function moveDay(direction) {
+    kbRefused = false
+    var at = 0
+    for (var i = 0; i < kbDays.length; i++)
+      if (kbDayRow && kbDays[i].key === kbDayRow.key) at = i
+    if (kbDays.length > 0) kbDay = kbDays[clamp(at + direction, 0, kbDays.length - 1)].key
+  }
+
+  function toggleCursorDay() {
+    if (kbDayRow) kbRefused = !activeTrack.toggleDayOff(kbDayRow)
+  }
+
+  function pressKey(action) {
+    if (kbHeld) return
+    kbHeld = true
+    action()
+  }
+
+  function pressCursor() {
+    if (kbKey === "graph") setGraphBalance(!graphBalance)
+    else if (kbKey === "days") toggleCursorDay()
+    else if (kbKey === "battery") setView(!batteryView, batteryScaled)
+    else if (kbKey === "scaled") setView(batteryView, !batteryScaled)
+    else refreshNow()
+  }
+
+  function revealCursor() {
+    var item = kbKey === "prov" ? providerSwitch : kbKey === "battery" ? batteryToggle
+      : kbKey === "scaled" ? scaledToggle : budgetGraph
+    var top = item.mapToItem(column, 0, 0).y
+    var max = Math.max(0, panelFlick.contentHeight - panelFlick.height)
+    if (top < panelFlick.contentY) panelFlick.contentY = clamp(top - Style.space(8), 0, max)
+    else if (top + item.height > panelFlick.contentY + panelFlick.height)
+      panelFlick.contentY = clamp(top + item.height + Style.space(8) - panelFlick.height, 0, max)
+  }
 
   property double nowMs: Date.now()
 
@@ -386,7 +451,10 @@ Panel {
 
   onProviderIndexChanged: if (panelFlick) panelFlick.contentY = 0
   onOpenedChanged: if (opened) {
-    cursorActive = false
+    kbKey = ""
+    kbDay = ""
+    kbRefused = false
+    kbHeld = false
     nowMs = Date.now()
     if (panelFlick) panelFlick.contentY = 0
     openRefresh.restart()
@@ -833,16 +901,17 @@ Panel {
     function isDayOff(key) { return (budgetState.off || []).indexOf(key) >= 0 }
 
     function toggleDayOff(row) {
-      if (!row || (!row.today && !row.future)) return
+      if (!row || (!row.today && !row.future)) return false
       var off = (budgetState.off || []).slice()
       var at = off.indexOf(row.key)
       if (at >= 0) off.splice(at, 1)
       else if (budgetOnDays() > 1) off.push(row.key)
-      else return
+      else return false
       budgetState = budgetStateWith({ reset: budgetState.reset, days: budgetState.days, off: off,
                                       plan: budgetState.plan, rebase: budgetState.rebase,
                                       planNext: budgetState.planNext, planNextAt: budgetState.planNextAt })
       budgetFile.setText(JSON.stringify(budgetState, null, 2) + "\n")
+      return true
     }
 
     function budgetShares(bounds) {
@@ -964,6 +1033,15 @@ Panel {
     }
   }
 
+  component CursorRing: Rectangle {
+    anchors.fill: parent
+    color: "transparent"
+    radius: Style.cornerRadius
+    border.width: 2
+    border.color: root.foreground
+    z: 1
+  }
+
   component BatteryText: Text {
     textFormat: Text.PlainText
     text: battery.label
@@ -999,16 +1077,22 @@ Panel {
 
       onMoveRequested: function(dx, dy) {
         if (dx !== 0) {
-          root.cursorActive = true
+          if (root.kbKey === "days") { root.moveDay(dx); return }
+          if (root.providers.length > 1) root.kbKey = "prov"
           root.selectProvider(root.providerIndex + dx)
         }
         if (dy !== 0)
           panelFlick.contentY = root.clamp(panelFlick.contentY + dy * Style.space(56), 0,
                                            Math.max(0, panelFlick.contentHeight - panelFlick.height))
       }
-      onActivateRequested: root.refreshNow()
+      onActivateRequested: root.pressKey(root.pressCursor)
+      onDeleteRequested: if (root.kbKey === "days") root.pressKey(root.toggleCursorDay)
+      Keys.onReleased: function(event) {
+        if (!event.isAutoRepeat && [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Delete, Qt.Key_X].indexOf(event.key) >= 0)
+          root.kbHeld = false
+      }
       onCloseRequested: root.close()
-      onTabRequested: function(direction) { root.switchPanel(direction) }
+      onTabRequested: function(direction) { root.moveCursor(direction) }
       onTextKey: function(t) { if (t === "r" || t === "R") root.refreshNow() }
 
       Flickable {
@@ -1103,17 +1187,13 @@ Panel {
                 width: providerSwitch.cellWidth
                 text: modelData.providerName
                 selected: index === root.providerIndex
-                hasCursor: root.cursorActive && index === root.providerIndex
+                CursorRing { visible: root.kbKey === "prov" && index === root.providerIndex }
                 bordered: true
                 foreground: root.foreground
                 fontFamily: root.fontFamily
                 fontSize: Style.font.bodySmall
                 verticalPadding: Style.spacing.controlPaddingY
-                onClicked: {
-                  root.cursorActive = true
-                  root.selectProvider(index)
-                }
-                onHovered: function(isHovered) { if (isHovered) root.cursorActive = true }
+                onClicked: root.selectProvider(index)
               }
             }
           }
@@ -1234,6 +1314,10 @@ Panel {
             Item { width: 1; height: Style.space(2) }
 
             BudgetGraph {
+              id: budgetGraph
+              cursor: root.kbKey === "graph" || root.kbKey === "days" ? root.kbKey : ""
+              cursorDay: root.kbDayRow
+              refused: root.kbRefused
               width: parent.width
               days: root.activeTrack.budgetDays
               balanceView: root.graphBalance
@@ -1244,6 +1328,8 @@ Panel {
             Item { width: 1; height: Style.space(2) }
 
             Toggle {
+              id: batteryToggle
+              CursorRing { visible: root.kbKey === "battery" }
               width: parent.width
               label: "Left today in the bar"
               implicitHeight: Style.spacing.controlHeight
@@ -1256,6 +1342,8 @@ Panel {
             }
 
             Toggle {
+              id: scaledToggle
+              CursorRing { visible: root.kbKey === "scaled" }
               width: parent.width
               label: "Count today from 100"
               implicitHeight: Style.spacing.controlHeight
@@ -1566,6 +1654,9 @@ Panel {
     id: graph
     property var days: []
     property bool balanceView: false
+    property string cursor: ""
+    property var cursorDay: null
+    property bool refused: false
     signal toggled()
     signal dayOffToggled(var row)
 
@@ -1867,11 +1958,30 @@ Panel {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         horizontalAlignment: Text.AlignHCenter
-        text: "Click the graph: switch view · Right click a day: day off"
+        text: graph.cursor === "graph" ? "Enter: switch to " + (graph.balanceView ? "Today" : "Balance")
+          : graph.cursor === "days" && graph.cursorDay
+            ? (graph.refused ? "At least one day has to stay on"
+               : "Enter: " + (graph.cursorDay.off ? "put " + graph.cursorDay.label + " back on"
+                                                  : "mark " + graph.cursorDay.label + " off") + " · ←/→: pick a day")
+          : "Click the graph: switch view · Right click a day: day off"
         color: root.alpha(root.dim, 0.8)
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
       }
+    }
+
+    CursorRing {
+      visible: graph.cursor !== ""
+      anchors.fill: undefined
+      readonly property int day: {
+        if (graph.cursor !== "days" || !graph.cursorDay) return -1
+        for (var i = 0; i < graph.days.length; i++)
+          if (graph.days[i].key === graph.cursorDay.key) return i
+        return -1
+      }
+      x: day < 0 ? 0 : day * (graph.columnWidth + graph.gap)
+      width: day < 0 ? graph.width : graph.columnWidth
+      height: statsBox.y - Style.space(2)
     }
 
     MouseArea {
