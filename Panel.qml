@@ -32,6 +32,7 @@ Panel {
   readonly property color surface: Commons.Color.popups.background
   readonly property color track: Style.selectedFillFor(foreground, Commons.Color.accent)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property int widthAnim: typeof Style.duration === "function" ? Style.duration(160) : 160
 
   readonly property var providers: usage.enabledProviders
   property string selectedProviderId: ""
@@ -598,7 +599,7 @@ Panel {
           clip: true
 
           Behavior on width {
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: root.widthAnim; easing.type: Easing.OutCubic }
           }
 
           Item {
@@ -633,7 +634,7 @@ Panel {
           property real head: width * root.clamp(root.sessionWindow ? root.sessionWindow.percent : 0, 0, 1)
 
           Behavior on head {
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: root.widthAnim; easing.type: Easing.OutCubic }
           }
 
           onHeadChanged: requestPaint()
@@ -928,7 +929,7 @@ Panel {
       clip: true
 
       Behavior on width {
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.widthAnim; easing.type: Easing.OutCubic }
       }
 
       Rectangle {
@@ -1527,7 +1528,7 @@ Panel {
       color: meter.fillColor
 
       Behavior on width {
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.widthAnim; easing.type: Easing.OutCubic }
       }
     }
 
@@ -1899,7 +1900,7 @@ Panel {
         color: dayRow.today ? root.foreground : root.alpha(root.foreground, 0.55)
 
         Behavior on width {
-          NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+          NumberAnimation { duration: root.widthAnim; easing.type: Easing.OutCubic }
         }
       }
     }
@@ -1954,7 +1955,7 @@ Panel {
       color: root.alpha(root.foreground, 0.14)
 
       Behavior on width {
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.widthAnim; easing.type: Easing.OutCubic }
       }
     }
 
