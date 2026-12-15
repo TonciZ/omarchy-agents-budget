@@ -327,6 +327,12 @@ A window the server does not send is left out: without a 5h limit the 5h
 half of the pill shows "—". A missing reset time reads "Reset time
 unknown" and never counts down.
 
+In the panel each limit says when it resets, as a countdown and a clock time
+(`Resets in 1h 4m · 13:30`, `Resets in 6d 8h · Mon 21:00`). Each meter has a
+tick for how much of its time has passed: fill past the tick means you are
+using it faster than the window lasts. A model limit such as Fable gets no
+tick.
+
 The bar cannot read Claude Code's statusline JSON (`rate_limits.*.resets_at`).
 That JSON only goes to a statusline script while a session is running.
 

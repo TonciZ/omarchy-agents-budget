@@ -171,7 +171,8 @@ Panel {
     return {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
       percent: expired ? 0 : Number(percent),
-      resetAt: expired ? "" : String(resetAt || "")
+      resetAt: expired ? "" : String(resetAt || ""),
+      spanMs: windowSpanMs(label)
     }
   }
 
@@ -349,6 +350,19 @@ Panel {
     if (!w || w.resetAt === "") return -1
     var ms = new Date(w.resetAt).getTime()
     return isFinite(ms) ? ms - root.nowMs : -1
+  }
+
+  function clockTime(ms) {
+    var d = new Date(Math.round(ms / 60000) * 60000)
+    var day = dateKey(d.getTime())
+    return (day === dateKey(root.nowMs) ? "" : dayName(day) + " ")
+      + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+  }
+
+  function elapsedFor(w) {
+    if (!w || isModelScoped(w) || !(w.spanMs > 0)) return -1
+    var left = resetMsFor(w)
+    return left > 0 ? clamp(1 - left / w.spanMs, 0, 1) : -1
   }
 
   function formatDuration(ms) {
@@ -1717,6 +1731,7 @@ Panel {
       width: parent.width
       value: limitRow.window ? limitRow.window.percent : -1
       fillColor: limitRow.levelColor
+      mark: root.elapsedFor(limitRow.window)
     }
 
     Text {
@@ -1725,7 +1740,8 @@ Panel {
       width: parent.width
       text: {
         var remainingMs = root.resetMsFor(limitRow.window)
-        return remainingMs > 0 ? "Resets in " + root.formatDuration(remainingMs) : "Reset time unknown"
+        return remainingMs > 0 ? "Resets in " + root.formatDuration(remainingMs)
+          + " · " + root.clockTime(root.nowMs + remainingMs) : "Reset time unknown"
       }
       color: root.dim
       font.family: root.fontFamily
@@ -1736,6 +1752,7 @@ Panel {
   component Meter: Item {
     id: meter
     property real value: -1
+    property real mark: -1
     property bool alarming: false
     property color fillColor: alarming ? root.urgent : root.foreground
     property real thickness: Math.max(Style.space(4), Math.round(Style.spacing.controlHeight * 0.14))
@@ -1762,6 +1779,21 @@ Panel {
       }
     }
 
+    Rectangle {
+      visible: meter.mark >= 0
+      anchors.verticalCenter: meterTrack.verticalCenter
+      x: Math.round(root.clamp(meter.width * meter.mark - width / 2, 0, meter.width - width))
+      width: Style.space(6)
+      height: meter.thickness + Style.space(6)
+      color: root.surface
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: 2
+        height: parent.height
+        color: root.foreground
+      }
+    }
   }
 
   component BudgetGraph: Item {

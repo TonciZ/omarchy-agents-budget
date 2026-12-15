@@ -20,6 +20,8 @@ The pill is red only when Claude usage is really used up: an all-models window (
 
 The manifest names `omarchy.agents` in `omarchy.clonedFrom`, so the shell routes the stock Agents shortcut and `toggle omarchy.agents` to this widget while it is in the bar, and enable, disable and remove swap it with the stock widget in the same bar slot.
 
+Each all-models limit meter has a "time gone" tick, from the window's span and its reset time, with no prediction of when it runs out: a straight-line run-out date ignores days off and would have raised false alarms. The span is read from the original limit label, because the shown title "Session" carries no hours. A model-scoped window gets no tick, since it is only a hint. The reset line adds the clock time, rounded to the minute because `resetsAt` can be a fraction of a second before the hour, with the day name when it is not today. Both follow the existing 30 s clock and add no timer.
+
 ## Notes moved from the code
 
 ### `Main.qml`
