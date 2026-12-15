@@ -162,6 +162,7 @@ Panel {
   readonly property string budgetDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/"
 
   readonly property string budgetPlan: claudeProvider ? String(claudeProvider.tierLabel || "") : ""
+  readonly property string budgetPlanAt: claudeProvider ? String(claudeProvider.updatedAt || "") : ""
   onClaudeProviderChanged: {
     budgetAll.recordBudget()
     budgetScoped.recordBudget()
@@ -776,11 +777,13 @@ Panel {
       var key = root.budgetKey(bounds, index)
       var storedPlan = String(budgetState.plan || "")
       var pending = String(budgetState.planNext || "")
+      var pendingAt = String(budgetState.planNextAt || "")
       var plan = root.budgetPlan || storedPlan
       var rebase = fresh ? null : (budgetState.rebase || null)
       var changed = !fresh && storedPlan !== "" && plan !== storedPlan
-      var switched = changed && pending === plan
+      var switched = changed && pending === plan && pendingAt !== "" && pendingAt !== root.budgetPlanAt
       var planNext = changed && !switched ? plan : ""
+      var planNextAt = changed && !switched ? (pending === plan && pendingAt !== "" ? pendingAt : root.budgetPlanAt) : ""
       if (changed && !switched) plan = storedPlan
       if (switched) {
         days = {}
@@ -797,14 +800,14 @@ Panel {
         var start = previous !== "" ? days[previous].last : (index === 0 ? 0 : w.percent)
         day = { start: Math.min(start, w.percent), last: w.percent }
       } else if (!fresh && day.last === w.percent && off.length === (budgetState.off || []).length
-                 && plan === storedPlan && planNext === pending) {
+                 && plan === storedPlan && planNext === pending && planNextAt === pendingAt) {
         return
       } else {
         day = { start: Math.min(day.start, w.percent), last: w.percent }
       }
       days[key] = day
       budgetState = budgetStateWith({ reset: w.resetAt, days: days, off: off, plan: plan, rebase: rebase,
-                                      planNext: planNext })
+                                      planNext: planNext, planNextAt: planNextAt })
       budgetFile.setText(JSON.stringify(budgetState, null, 2) + "\n")
     }
 
@@ -813,6 +816,7 @@ Panel {
       if (s.plan) out.plan = s.plan
       if (s.rebase) out.rebase = s.rebase
       if (s.planNext) out.planNext = s.planNext
+      if (s.planNextAt) out.planNextAt = s.planNextAt
       return out
     }
 
@@ -831,7 +835,7 @@ Panel {
       else return
       budgetState = budgetStateWith({ reset: budgetState.reset, days: budgetState.days, off: off,
                                       plan: budgetState.plan, rebase: budgetState.rebase,
-                                      planNext: budgetState.planNext })
+                                      planNext: budgetState.planNext, planNextAt: budgetState.planNextAt })
       budgetFile.setText(JSON.stringify(budgetState, null, 2) + "\n")
     }
 

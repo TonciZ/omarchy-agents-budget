@@ -279,8 +279,9 @@ percentage but leaves the reset time alone, so it counts as unused budget.
 A plan change (Pro to Max, or back) also keeps the reset time, but puts the
 percentage on the new plan's scale, usually back near zero. Counted as a
 refill, that would hand today every earlier day's share at once. So when the
-plan in the panel's header changes and stays changed for two refreshes, the
-week restarts that day: earlier days are dropped, and what the new plan has
+plan in the panel's header changes and stays changed for two distinct records
+(refreshes), the week restarts that day: earlier days are dropped, and what
+the new plan has
 left is split evenly over the days that remain (days off still count). The
 restart is kept in `budget.json` and cleared at the next weekly reset.
 

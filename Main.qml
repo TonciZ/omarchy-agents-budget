@@ -243,6 +243,7 @@ Item {
 
       limits: Array.isArray(record.limits) ? record.limits : [],
       tierLabel: planLabel(String(record.tierLabel || "")),
+      updatedAt: String(record.updatedAt || ""),
       balance: balanceValue(record.balance),
 
       todayPrompts: synced ? numberValue(stats.todayPrompts) : numberValue(record.todayPrompts),

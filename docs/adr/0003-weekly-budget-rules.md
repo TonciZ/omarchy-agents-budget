@@ -4,7 +4,7 @@ Status: accepted
 
 ## Decision
 
-Days run between the local clock times of the weekly reset, so daylight saving changes work, and unused budget carries forward. A reset that moves by more than one hour is a new week. A plan change must appear in two refreshes and then restarts the budget from that day, because the percent has a new scale. A model-scoped window is part of the weekly limit, so it only gives a hint and never an alarm, and it has its own budget file. Past days are compared with their own share, and burn rate needs five minutes of samples.
+Days run between the local clock times of the weekly reset, so daylight saving changes work, and unused budget carries forward. A reset that moves by more than one hour is a new week. A plan change must appear in two distinct records (refreshes, told apart by the record's `updatedAt`) and then restarts the budget from that day, because the percent has a new scale. A model-scoped window is part of the weekly limit, so it only gives a hint and never an alarm, and it has its own budget file. Past days are compared with their own share, and burn rate needs five minutes of samples.
 
 ## Notes moved from the code
 
@@ -40,8 +40,10 @@ day's start lives in budget.json so the graph can show what each day used.
 ```
 
 ```text
-The plan the weekly window belongs to, from the Claude record. Every
-refresh rebuilds the record, which is the second look a new plan needs.
+The plan the weekly window belongs to, from the Claude record. A new plan
+needs a second, different record (its updatedAt) before it counts: the
+same record reaches recordBudget() several times (provider change, source
+change, the 30 s clock tick).
 ```
 
 ```text
@@ -107,8 +109,9 @@ percent on a new scale, often back near zero. Read as a refill it would
 hand today every earlier day's share at once. Instead the week restarts
 today: earlier days are dropped and what is left of the week is split
 over the days that remain. The first plan ever seen is only recorded.
-A new plan has to show on two refreshes in a row, so a profile that
-could not be read for a moment does not restart the week.
+A new plan has to show on two distinct records (refreshes) in a row, so a
+profile that could not be read for a moment does not restart the week.
+planNextAt is the first sighting's record stamp.
 ```
 
 ```text
