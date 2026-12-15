@@ -12,6 +12,8 @@ When Claude's token lapses ("Limits paused") or its sign-in expires ("Sign-in ex
 
 A failed limits check also keeps the last limits: the record then says `limitsStale` with a reason in `authHelpText` and an empty status. The panel shows the status card for that case too, titled "Limits not updated", with how long ago the limits were last checked. A routine pause and stale limits get a yellow card; a sign-in that is needed, or limits that are unavailable, stay red.
 
+The button's alarm colour only reaches its label, and the label is hidden while the pill shows. So a red all-models Claude limit that the pill does not draw (the week behind the battery view, or behind the Fable half of the split view) colours the battery number, or the lower half's label, red instead. Model-scoped windows stay a hint and never do this. It adds no marker, only colour on what is already there.
+
 ## Notes moved from the code
 
 ### `Main.qml`

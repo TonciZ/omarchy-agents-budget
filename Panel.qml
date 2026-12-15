@@ -435,6 +435,9 @@ Panel {
     return null
   }
   readonly property string scopedSlug: scopedWindow ? scopedName(scopedWindow).toLowerCase() : ""
+  function isAlarm(w) { return !!w && !isModelScoped(w) && limitLevel(w) === 2 }
+  readonly property bool alarmHidden: claudeLimits.some(function(w) { return root.isAlarm(w) })
+    && (showBattery ? !(showSessionStrip && isAlarm(sessionWindow)) : !(isAlarm(sessionWindow) || isAlarm(activeWeekly)))
   readonly property string authNotice: {
     var status = claudeProvider ? String(claudeProvider.usageStatusText || "") : ""
     if (status === "Limits paused") return "paused"
@@ -579,7 +582,7 @@ Panel {
           height: 1
           color: root.barBackground
         }
-        PillHalf { window: root.activeWeekly; label: root.useScoped ? root.scopedSlug : "week" }
+        PillHalf { window: root.activeWeekly; label: root.useScoped ? root.scopedSlug : "week"; alarmLabel: root.alarmHidden }
       }
 
       Item {
@@ -594,7 +597,7 @@ Panel {
           color: root.track
         }
 
-        BatteryText { color: root.batteryOver ? root.urgent : button.foreground }
+        BatteryText { color: root.batteryOver || root.alarmHidden ? root.urgent : button.foreground }
 
         Item {
           id: batteryFill
@@ -617,7 +620,7 @@ Panel {
               color: button.foreground
             }
 
-            BatteryText { color: root.barBackground }
+            BatteryText { color: root.alarmHidden ? root.urgent : root.barBackground }
           }
         }
       }
@@ -914,6 +917,7 @@ Panel {
     id: half
     property var window: null
     property string label: ""
+    property bool alarmLabel: false
     readonly property real percent: window ? window.percent : 0
     readonly property string percentText: (window ? Math.round(window.percent * 100) + "%" : "—")
 
@@ -925,7 +929,7 @@ Panel {
       color: root.track
     }
 
-    PillText { text: half.label; color: button.foreground }
+    PillText { text: half.label; color: half.alarmLabel ? root.urgent : button.foreground }
     PillText { text: half.percentText; color: button.foreground; alignRight: true }
 
     Item {
@@ -943,7 +947,7 @@ Panel {
         color: root.limitColor(half.window, button.foreground)
       }
 
-      PillText { text: half.label; color: root.barBackground }
+      PillText { text: half.label; color: half.alarmLabel ? root.urgent : root.barBackground }
       PillText { text: half.percentText; color: root.barBackground; alignRight: true }
     }
   }
