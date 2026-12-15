@@ -10,6 +10,8 @@ Every update run stamps a fresh `updatedAt` even on a record that did not change
 
 When Claude's token lapses ("Limits paused") or its sign-in expires ("Sign-in expired", "Waiting for auth"), the collector keeps sending the last limits it had. Shown as they are, they look live, so the pill shows a yellow "paused" (opening Claude Code renews the token) or "sign in" (a real login is needed) in their place, in both the split and the battery view.
 
+A failed limits check also keeps the last limits: the record then says `limitsStale` with a reason in `authHelpText` and an empty status. The panel shows the status card for that case too, titled "Limits not updated", with how long ago the limits were last checked. A routine pause and stale limits get a yellow card; a sign-in that is needed, or limits that are unavailable, stay red.
+
 ## Notes moved from the code
 
 ### `Main.qml`

@@ -238,6 +238,8 @@ Item {
       ready: record.ready === true || synced,
       usageStatusText: String(record.usageStatusText || ""),
       authHelpText: String(record.authHelpText || ""),
+      limitsStale: record.limitsStale === true,
+      limitsFetchedAt: Number(record.limitsFetchedAt) || 0,
 
       limits: Array.isArray(record.limits) ? record.limits : [],
       tierLabel: planLabel(String(record.tierLabel || "")),

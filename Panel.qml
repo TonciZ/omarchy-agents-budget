@@ -1098,11 +1098,15 @@ Panel {
           }
 
           BorderSurface {
-            visible: !!root.provider && String(root.provider.usageStatusText || "") !== ""
+            id: statusCard
+            readonly property string status: root.provider ? String(root.provider.usageStatusText || "") : ""
+            readonly property bool stale: !!root.provider && root.provider.limitsStale && String(root.provider.authHelpText || "") !== ""
+            readonly property color tint: (status === "" || status === "Limits paused") ? root.warning : root.urgent
+            visible: !!root.provider && (status !== "" || stale)
             width: parent.width
             implicitHeight: statusText.implicitHeight + Style.spacing.xl * 2
-            color: root.alpha(root.urgent, 0.10)
-            borderSpec: Border.flat(root.alpha(root.urgent, 0.35), 1)
+            color: root.alpha(tint, 0.10)
+            borderSpec: Border.flat(root.alpha(tint, 0.35), 1)
             radius: Style.cornerRadius
 
             Text {
@@ -1113,7 +1117,10 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
               anchors.leftMargin: Style.space(12)
               anchors.rightMargin: Style.space(12)
-              text: root.provider ? String(root.provider.authHelpText || "") : ""
+              text: !root.provider ? ""
+                : (statusCard.status === "" ? "Limits not updated. " : "") + String(root.provider.authHelpText || "")
+                  + (root.provider.limitsStale && root.provider.limitsFetchedAt > 0
+                     ? " Limits last checked " + root.formatDuration(root.nowMs - root.provider.limitsFetchedAt) + " ago." : "")
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
