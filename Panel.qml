@@ -436,9 +436,11 @@ Panel {
     return null
   }
   readonly property string scopedSlug: scopedWindow ? scopedName(scopedWindow).toLowerCase() : ""
-  function isAlarm(w) { return !!w && !isModelScoped(w) && limitLevel(w) === 2 }
-  readonly property bool alarmHidden: claudeLimits.some(function(w) { return root.isAlarm(w) })
-    && (showBattery ? !(showSessionStrip && isAlarm(sessionWindow)) : !(isAlarm(sessionWindow) || isAlarm(activeWeekly)))
+  function isOut(w) { return !!w && !isModelScoped(w) && w.percent >= 0.995 }
+  readonly property bool usageOut: claudeLimits.some(function(w) { return root.isOut(w) })
+  function pillColor(w, normal) {
+    return isOut(w) ? root.urgent : limitLevel(w) >= 1 ? root.warning : normal
+  }
   readonly property string authNotice: {
     var status = claudeProvider ? String(claudeProvider.usageStatusText || "") : ""
     if (status === "Limits paused") return "paused"
@@ -529,7 +531,7 @@ Panel {
     return ratio >= 2 ? 3 : ratio >= 1.4 ? 2 : ratio >= 1.1 ? 1
       : ratio >= 0.8 ? 0 : ratio >= 0.5 ? -1 : ratio >= 0.2 ? -2 : -3
   }
-  readonly property int stripLevel: Math.max(limitLevel(sessionWindow), burnLevel >= 3 ? 2 : burnLevel === 2 ? 1 : 0)
+  readonly property int stripLevel: Math.max(isOut(sessionWindow) ? 2 : Math.min(1, limitLevel(sessionWindow)), burnLevel >= 3 ? 2 : burnLevel === 2 ? 1 : 0)
   readonly property color stripColor: stripLevel === 2 ? urgent : stripLevel === 1 ? warning : button.foreground
 
   Timer {
@@ -586,7 +588,7 @@ Panel {
           height: 1
           color: root.barBackground
         }
-        PillHalf { window: root.activeWeekly; label: root.useScoped ? root.scopedSlug : "week"; alarmLabel: root.alarmHidden }
+        PillHalf { window: root.activeWeekly; label: root.useScoped ? root.scopedSlug : "week" }
       }
 
       Item {
@@ -601,7 +603,7 @@ Panel {
           color: root.track
         }
 
-        BatteryText { color: root.batteryOver || root.alarmHidden ? root.urgent : button.foreground }
+        BatteryText { color: (root.batteryOver && !root.useScoped) || root.usageOut ? root.urgent : button.foreground }
 
         Item {
           id: batteryFill
@@ -624,7 +626,7 @@ Panel {
               color: button.foreground
             }
 
-            BatteryText { color: root.alarmHidden ? root.urgent : root.barBackground }
+            BatteryText { color: root.usageOut ? root.urgent : root.barBackground }
           }
         }
       }
@@ -924,7 +926,6 @@ Panel {
     id: half
     property var window: null
     property string label: ""
-    property bool alarmLabel: false
     readonly property real percent: window ? window.percent : 0
     readonly property string percentText: (window ? Math.round(window.percent * 100) + "%" : "—")
 
@@ -936,7 +937,7 @@ Panel {
       color: root.track
     }
 
-    PillText { text: half.label; color: half.alarmLabel ? root.urgent : button.foreground }
+    PillText { text: half.label; color: root.usageOut ? root.urgent : button.foreground }
     PillText { text: half.percentText; color: button.foreground; alignRight: true }
 
     Item {
@@ -951,10 +952,10 @@ Panel {
       Rectangle {
         width: half.width
         height: half.height
-        color: root.limitColor(half.window, button.foreground)
+        color: root.pillColor(half.window, button.foreground)
       }
 
-      PillText { text: half.label; color: half.alarmLabel ? root.urgent : root.barBackground }
+      PillText { text: half.label; color: root.usageOut && !root.isOut(half.window) ? root.urgent : root.barBackground }
       PillText { text: half.percentText; color: root.barBackground; alignRight: true }
     }
   }
