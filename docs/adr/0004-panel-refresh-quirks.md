@@ -6,6 +6,8 @@ Status: accepted
 
 Refreshes rebuild provider objects, so the selection follows the provider id, and lists and icon candidates only reset when their content changes. Setting an icon to an address that already failed sends no new event, and changing it inside its own status handler triggers a binding loop warning. A timer updates the clock value so countdowns and the current day stay correct. The warning yellow is read from the theme file because the shell has none.
 
+Every update run stamps a fresh `updatedAt` even on a record that did not change, so `Agent.qml` skips a record whose only change is `updatedAt` (ported from stock 4.6). Such a run then changes no record, so `Main.qml` re-arms the limits retry and the sync after each update run instead of waiting for a record change. Opening the panel starts the limits refresh after the open animation (`openRefresh`, about 220 ms), so spawning the update does not compete with drawing the panel. `Style.duration` is used only where the shell has it (4.6 and later).
+
 ## Notes moved from the code
 
 ### `Main.qml`

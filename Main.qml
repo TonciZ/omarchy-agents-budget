@@ -128,6 +128,10 @@ Item {
     onExited: {
       root.rescanAgents()
       root.reloadRecords()
+      Qt.callLater(function() {
+        root.scheduleLimitsRetry()
+        root.scheduleSync()
+      })
       if (root.pendingUpdateKind !== "") {
         var kind = root.pendingUpdateKind
         root.pendingUpdateKind = ""

@@ -381,8 +381,14 @@ Panel {
     cursorActive = false
     nowMs = Date.now()
     if (panelFlick) panelFlick.contentY = 0
-    usage.refreshLimits()
+    openRefresh.restart()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+  }
+
+  Timer {
+    id: openRefresh
+    interval: typeof Style.duration === "function" ? Math.max(16, Style.duration(220)) : 220
+    onTriggered: if (root.opened) usage.refreshLimits()
   }
 
   Main {
