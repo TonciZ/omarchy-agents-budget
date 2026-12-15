@@ -229,8 +229,9 @@ the current weekly percentage, so they are right from the first minute. The
 per-day bars need to know the weekly percentage at the start of each day,
 which the widget records in
 `~/.local/state/omarchy/agents/budget.json` (honours `XDG_STATE_HOME`). A day
-the shell never ran on gets merged into the next day it does run. The budget
-is shown for Claude only.
+the shell never ran on is merged into the next recorded day. Before the first
+recorded day of a week, earlier use shows in no bar, but the totals still
+count it. The budget is shown for Claude only.
 
 ### Model-scoped limits (Fable)
 

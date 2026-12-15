@@ -4,7 +4,7 @@ Status: accepted
 
 ## Decision
 
-Days run between the local clock times of the weekly reset, so daylight saving changes work, and unused budget carries forward. A reset that moves by more than one hour is a new week. A plan change must appear in two distinct records (refreshes, told apart by the record's `updatedAt`) and then restarts the budget from that day, because the percent has a new scale. A model-scoped window is part of the weekly limit, so it only gives a hint and never an alarm, and it has its own budget file. Past days are compared with their own share, and burn rate needs five minutes of samples.
+Days run between the local clock times of the weekly reset, so daylight saving changes work, and unused budget carries forward. A reset that moves by more than one hour is a new week. A plan change must appear in two distinct records (refreshes, told apart by the record's `updatedAt`) and then restarts the budget from that day, because the percent has a new scale. A model-scoped window is part of the weekly limit, so it only gives a hint and never an alarm, and it has its own budget file. Past days are compared with their own share, and burn rate needs five minutes of samples. A day the shell never ran on is merged into the next recorded day. Before the first recorded day of a week, earlier use shows in no bar, but the totals still count it: a guessed entry for the days before would paint a first-install week red.
 
 ## Notes moved from the code
 
