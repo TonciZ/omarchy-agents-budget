@@ -428,7 +428,13 @@ Panel {
     return null
   }
   readonly property string scopedSlug: scopedWindow ? scopedName(scopedWindow).toLowerCase() : ""
-  readonly property bool showGlance: !button.vertical && (!!sessionWindow || !!activeWeekly)
+  readonly property string authNotice: {
+    var status = claudeProvider ? String(claudeProvider.usageStatusText || "") : ""
+    if (status === "Limits paused") return "paused"
+    if (status === "Sign-in expired" || status === "Waiting for auth") return "sign in"
+    return ""
+  }
+  readonly property bool showGlance: !button.vertical && (!!sessionWindow || !!activeWeekly || authNotice !== "")
 
   readonly property string viewPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/view.json"
   property bool batteryView: false
@@ -554,7 +560,7 @@ Panel {
 
       Column {
         anchors.fill: parent
-        visible: !root.showBattery
+        visible: !root.showBattery && root.authNotice === ""
 
         PillHalf {
           window: root.sessionWindow
@@ -573,7 +579,7 @@ Panel {
         id: battery
         width: parent.width
         height: parent.height - (root.showSessionStrip ? sessionStrip.height + 1 : 0)
-        visible: root.showBattery
+        visible: root.showBattery && root.authNotice === ""
         readonly property string label: root.batteryOver ? "+" + root.batteryText : root.batteryText
 
         Rectangle {
@@ -611,7 +617,7 @@ Panel {
 
       Rectangle {
         id: sessionStrip
-        visible: root.showSessionStrip
+        visible: root.showSessionStrip && root.authNotice === ""
         anchors.bottom: parent.bottom
         width: parent.width
         height: Style.space(6)
@@ -674,6 +680,22 @@ Panel {
           width: 2
           height: parent.height
           color: root.barBackground
+        }
+      }
+
+      Rectangle {
+        anchors.fill: parent
+        visible: root.authNotice !== ""
+        color: root.track
+
+        Text {
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: "󱦃 " + root.authNotice
+          color: root.warning
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          font.bold: true
         }
       }
 

@@ -8,6 +8,8 @@ Refreshes rebuild provider objects, so the selection follows the provider id, an
 
 Every update run stamps a fresh `updatedAt` even on a record that did not change, so `Agent.qml` skips a record whose only change is `updatedAt` (ported from stock 4.6). Such a run then changes no record, so `Main.qml` re-arms the limits retry and the sync after each update run instead of waiting for a record change. Opening the panel starts the limits refresh after the open animation (`openRefresh`, about 220 ms), so spawning the update does not compete with drawing the panel. `Style.duration` is used only where the shell has it (4.6 and later).
 
+When Claude's token lapses ("Limits paused") or its sign-in expires ("Sign-in expired", "Waiting for auth"), the collector keeps sending the last limits it had. Shown as they are, they look live, so the pill shows a yellow "paused" (opening Claude Code renews the token) or "sign in" (a real login is needed) in their place, in both the split and the battery view.
+
 ## Notes moved from the code
 
 ### `Main.qml`

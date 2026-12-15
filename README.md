@@ -75,8 +75,9 @@ The panel's limit meters and the bar's alarm use the same thresholds. Yellow
 comes from your theme's `yellow` (or `color3`) in `colors.toml`, red from its
 urgent color, so the pill follows theme changes.
 
-Without Claude limits (signed out, no record yet) or on a vertical bar the
-button falls back to the plain icon.
+When Claude's token lapses or its sign-in expires, the pill shows a yellow
+"paused" or "sign in" instead of the last numbers. Without any Claude limits
+(no record yet) or on a vertical bar the button falls back to the plain icon.
 
 ### Battery view
 
