@@ -4,7 +4,7 @@ Status: accepted
 
 ## Decision
 
-The panel only reads the JSON records that the usage update writes, so any agent with a record appears. Records are replaced by a move, which can lose the file watch, so all records are reloaded after each update. Limits refresh every 60 s (Anthropic refuses frequent probes) and full scans every 10 minutes, with one early retry only for agents that ask for it. Window type comes from the record before the label, because a model name like "1M context" looks like a one minute window. An old plan name with a multiplier is shown as Max, and missing prompt counts are not shown as zero.
+The panel only reads the JSON records that the usage update writes, so any agent with a record appears. Records are replaced by a move, which can lose the file watch, so all records are reloaded after each update. Limits refresh every 60 s (Anthropic refuses frequent probes) and full scans every 10 minutes, with one early retry only for agents that ask for it. The limits refresh only runs the enabled agents whose record reports limits or a limits status, because running every installed collector each minute costs seconds of CPU for agents that have no limits; the full refresh still runs every enabled agent. Window type comes from the record before the label, because a model name like "1M context" looks like a one minute window. An old plan name with a multiplier is shown as Max, and missing prompt counts are not shown as zero.
 
 ## Notes moved from the code
 

@@ -308,7 +308,7 @@ omarchy bar set io.github.tonciz.agents-budget refreshIntervalSec 120 --json
 |---|---|---|
 | `refreshIntervalSec` | `60` | How often the limits refresh (a light `--limits-only` run that keeps the pill live). Below 60 s Anthropic may refuse the probes |
 | `fullRescanSec` | `600` | How often the full refresh runs, which also rescans the local transcripts for the token tables (the stock widget does everything every 900 s) |
-| `providers` | all enabled | `{"claude": {"enabled": true}, "codex": {...}, "fireworks": {...}}` |
+| `providers` | all enabled | `{"claude": {"enabled": true}, "codex": {...}, "fireworks": {...}}`. The quick limits refresh only runs the enabled providers that report limits; the full refresh runs all enabled providers |
 | `syncMode` | `"Off"` | `"On"` writes this machine's snapshot and merges the others |
 | `syncDir` | `""` | A folder synced by Syncthing, Dropbox, rsync, ... |
 | `syncFileName` | `<hostname>.json` | This machine's snapshot file |

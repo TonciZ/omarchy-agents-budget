@@ -159,10 +159,24 @@ Item {
     return command
   }
 
+  function limitsProviderIds() {
+    var ids = []
+    for (var i = 0; i < agents.length; i++) {
+      var r = agents[i] ? agents[i].record : null
+      if (!r || !r.id || !providerEnabled(String(r.id))) continue
+      if ((Array.isArray(r.limits) && r.limits.length > 0) || String(r.usageStatusText || "") !== "") ids.push(String(r.id))
+    }
+    return ids
+  }
+
   function runUpdate(kind, agentIds) {
     if (updateProcess.running) {
       if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
       return
+    }
+    if (kind === "limits" && !agentIds) {
+      var ids = limitsProviderIds()
+      if (ids.length > 0) agentIds = ids
     }
     updateProcess.command = updateCommand(kind, agentIds)
     updateProcess.running = true
