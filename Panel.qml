@@ -548,6 +548,9 @@ Panel {
     fixedWidth: root.showGlance ? pill.width + Style.space(10) : (vertical ? -1 : Style.bar.iconSlot)
     fixedHeight: vertical ? Style.bar.iconSlot : -1
     active: root.alarming
+    tooltipText: !root.showGlance || root.authNotice !== "" ? ""
+      : (root.budgetToday ? root.budgetPercent(Math.max(0, root.batteryLeft)) + " left today · " : "")
+        + "middle click: " + (root.showBattery ? "5h and week" : "today's budget")
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.launchAgent()
       else if (buttonCode === Qt.MiddleButton) root.setView(!root.batteryView, root.batteryScaled)
