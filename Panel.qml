@@ -236,8 +236,52 @@ Panel {
     claudeSettings.reload()
   }
 
+  property var weekHistory: []
+  property bool historyReady: false
+  property var pendingWeek: null
+
+  FileView {
+    id: historyFile
+    path: root.budgetDir + "budget-history.json"
+    watchChanges: false
+    atomicWrites: true
+    printErrors: false
+    onLoaded: {
+      try {
+        var parsed = JSON.parse(text())
+        if (!parsed || !Array.isArray(parsed.weeks)) return
+        root.weekHistory = parsed.weeks.filter(function(w) { return w && Number(w.used) >= 0 })
+      } catch (e) { return }
+      root.historyReady = true
+      if (root.pendingWeek) root.keepWeek(root.pendingWeek)
+    }
+    onLoadFailed: function(error) {
+      if (error !== FileViewError.FileNotFound) return
+      root.historyReady = true
+      if (root.pendingWeek) root.keepWeek(root.pendingWeek)
+    }
+  }
+
+  function keepWeek(week) {
+    if (!historyReady) { pendingWeek = week; return }
+    pendingWeek = null
+    var at = new Date(week.reset).getTime()
+    if (weekHistory.some(function(w) { return Math.abs(new Date(w.reset).getTime() - at) <= 3600000 })) return
+    weekHistory = weekHistory.concat([week]).slice(-8)
+    historyFile.setText(JSON.stringify({ weeks: weekHistory }, null, 2) + "\n")
+  }
+
+  function pastWeekLabel(week) {
+    var lastReset = new Date(budgetAll.budgetState.reset).getTime() - 7 * 86400000
+    var at = new Date(week.reset).getTime()
+    if (Math.abs(at - lastReset) <= 86400000) return "Last week"
+    var d = new Date(at)
+    return "Week to " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + d.getDate()
+  }
+
   BudgetTrack {
     id: budgetAll
+    onWeekEnded: function(week) { root.keepWeek(week) }
     source: root.weeklyWindow
     path: root.budgetDir + "budget.json"
   }
@@ -844,6 +888,23 @@ Panel {
 
     property var budgetState: ({ reset: "", days: {}, off: [] })
     property bool budgetLoaded: false
+    signal weekEnded(var week)
+
+    function weekSummary() {
+      var end = new Date(budgetState.reset).getTime()
+      if (!isFinite(end) || end > root.nowMs) return null
+      var bounds = root.budgetBounds(end)
+      var shares = budgetShares(bounds)
+      var used = -1, over = 0
+      for (var i = 0; i < 7; i++) {
+        var entry = budgetState.days[root.budgetKey(bounds, i)]
+        if (!entry) continue
+        used = Math.max(used, entry.last)
+        if (entry.last - entry.start > shares[i] + 0.0005) over++
+      }
+      return used < 0 ? null : { reset: budgetState.reset, used: used, over: over,
+                                 off: (budgetState.off || []).length, plan: String(budgetState.plan || "") }
+    }
 
     FileView {
       id: budgetFile
@@ -875,6 +936,8 @@ Panel {
       var bounds = root.budgetBounds(reset)
       var index = root.budgetIndex(bounds, root.nowMs)
       var fresh = !budgetState.reset || Math.abs(new Date(budgetState.reset).getTime() - reset) > 3600000
+      var ended = fresh ? weekSummary() : null
+      if (ended) weekEnded(ended)
       var days = {}
       if (!fresh) {
         for (var i = 0; i < 7; i++) {
@@ -1756,6 +1819,17 @@ Panel {
         rows.push({ label: "Today has", value: root.budgetPercent(t.budget), alarm: t.budget < 0, bold: true })
       }
       rows.push({ label: "Days off", value: off.length ? off.join(", ") : "none" })
+      if (balanceView && root.weekHistory.length > 0) {
+        var past = root.weekHistory.slice().reverse()
+        var last = past[0]
+        rows.push({ label: root.pastWeekLabel(last) + (root.useScoped ? ", all models" : ""),
+                    value: Math.round(last.used * 100) + "%"
+                      + (last.over > 0 ? " · " + last.over + (last.over === 1 ? " day over" : " days over") : "")
+                      + (last.off > 0 ? " · " + last.off + (last.off === 1 ? " day off" : " days off") : ""),
+                    alarm: last.used >= 0.995 })
+        if (past.length > 1)
+          rows.push({ label: "Weeks before", value: past.slice(1).map(function(w) { return Math.round(w.used * 100) }).join(" · ") + "%" })
+      }
       return rows
     }
 

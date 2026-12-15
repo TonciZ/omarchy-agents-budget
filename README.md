@@ -227,6 +227,17 @@ has 26.6% to spend (14.3 + 12.3).
   sixth (16.7%) instead of a seventh. Mark it on Thursday and you can go a
   little over 1/7 that day without the red "over" showing. Up to 6 days can
   be off. They are kept in `budget.json` and cleared at the weekly reset.
+- **Past weeks.** Once a week has ended, the Balance view's stats box shows
+  "Last week": how much of the weekly limit it used, how many days went over
+  their share and how many were off (`92% · 3 days over · 1 day off`). With
+  more than one finished week, "Weeks before" lists up to seven older ones,
+  newest first (`89 · 100 · 88 · 64%`), so you can see whether your plan is the
+  right size. It counts all models. The percent is the last one the widget saw
+  before the reset, so it can be slightly low, and a week whose reset the
+  widget never saw is missing. When the newest kept week is not the one just
+  before this one, it is named by its end date instead ("Week to Nov 30").
+  They are kept in `budget-history.json` next to
+  `budget.json`; delete it to start over.
 
 <img src="screenshots/graph-today.png" width="500" alt="Today view: Saturday is greyed out as a day off, Wednesday went over its share, today has 13.3%">
 
