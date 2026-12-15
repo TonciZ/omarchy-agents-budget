@@ -249,6 +249,11 @@ Panel {
     return Math.max(1, minutes) + "m"
   }
 
+  function pillDuration(ms) {
+    var m = Math.max(0, Math.floor(ms / 60000))
+    return Math.floor(m / 60) + "h" + String(m % 60).padStart(2, "0")
+  }
+
   function currencyPrefix(currency) {
     var code = String(currency || "USD").toUpperCase()
     if (code === "USD") return "$"
@@ -566,7 +571,7 @@ Panel {
 
         PillHalf {
           window: root.sessionWindow
-          label: { var ms = root.resetMsFor(root.sessionWindow); return ms > 0 ? root.formatDuration(ms) : "5h" }
+          label: { var ms = root.resetMsFor(root.sessionWindow); return ms > 0 ? root.pillDuration(ms) : "5h" }
         }
         Rectangle {
           id: pillDivider
@@ -1179,7 +1184,7 @@ Panel {
               Text {
                 textFormat: Text.PlainText
                 text: budgetSection.today
-                  ? root.budgetPercent(budgetSection.today.total) + " of " + root.budgetPercent(budgetSection.today.cap) + " used"
+                  ? "week " + root.budgetPercent(budgetSection.today.total) + " of " + root.budgetPercent(budgetSection.today.cap) + " by tonight"
                   : ""
                 color: root.dim
                 font.family: root.fontFamily
@@ -1200,9 +1205,9 @@ Panel {
               width: parent.width
               text: {
                 if (!budgetSection.today) return ""
-                var end = new Date(budgetSection.today.endMs)
+                var end = new Date(Math.round(budgetSection.today.endMs / 60000) * 60000)
                 return "Day resets in " + root.formatDuration(budgetSection.today.endMs - root.nowMs)
-                  + " · " + root.dayName(root.dateKey(budgetSection.today.endMs)) + " "
+                  + " · " + root.dayName(root.dateKey(end.getTime())) + " "
                   + String(end.getHours()).padStart(2, "0") + ":" + String(end.getMinutes()).padStart(2, "0")
               }
               color: root.dim
