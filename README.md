@@ -113,6 +113,13 @@ Past the budget it shows how far over with a plus (`+15.1%`), in red for the
 all-models budget and in the normal color for the Fable budget. Both switches are kept in
 `~/.local/state/omarchy/agents/view.json`.
 
+**Tell me when Claude is back**, the third switch, is off by default. With it
+on, after Claude's Session or Weekly limit is used up you get one
+notification when every used-up limit has reset and you can work again. It
+never fires for a model limit such as Fable alone, and while the pill says
+"sign in" it waits for the login. It is kept as
+`notifyBack` in `view.json`.
+
 ### 5h momentum strip
 
 In the battery view a thin strip along the bottom of the pill shows the

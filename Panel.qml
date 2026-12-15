@@ -53,6 +53,7 @@ Panel {
     if (budgetSection.visible) {
       out.push("graph", "days", "battery")
       if (batteryView) out.push("scaled")
+      out.push("notify")
     }
     return out
   }
@@ -97,12 +98,13 @@ Panel {
     else if (kbKey === "days") toggleCursorDay()
     else if (kbKey === "battery") setView(!batteryView, batteryScaled)
     else if (kbKey === "scaled") setView(batteryView, !batteryScaled)
+    else if (kbKey === "notify") setNotifyBack(!notifyBack)
     else refreshNow()
   }
 
   function revealCursor() {
     var item = kbKey === "prov" ? providerSwitch : kbKey === "battery" ? batteryToggle
-      : kbKey === "scaled" ? scaledToggle : budgetGraph
+      : kbKey === "notify" ? notifyToggle : kbKey === "scaled" ? scaledToggle : budgetGraph
     var top = item.mapToItem(column, 0, 0).y
     var max = Math.max(0, panelFlick.contentHeight - panelFlick.height)
     if (top < panelFlick.contentY) panelFlick.contentY = clamp(top - Style.space(8), 0, max)
@@ -520,19 +522,26 @@ Panel {
   readonly property string viewPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/view.json"
   property bool batteryView: false
   property bool batteryScaled: false
+  property bool notifyBack: false
+  property bool viewRead: false
 
   FileView {
     id: viewFile
     path: root.viewPath
-    watchChanges: false
+    watchChanges: true
     atomicWrites: true
     printErrors: false
+    onFileChanged: reload()
     onLoaded: {
       try {
         var parsed = JSON.parse(text())
-        root.batteryView = !!parsed.battery
-        root.batteryScaled = !!parsed.scaled
-        root.graphBalance = parsed.graph === "balance"
+        if (!root.viewRead) {
+          root.batteryView = !!parsed.battery
+          root.batteryScaled = !!parsed.scaled
+          root.graphBalance = parsed.graph === "balance"
+        }
+        root.notifyBack = parsed.notifyBack === true
+        root.viewRead = true
       } catch (e) {}
     }
   }
@@ -550,9 +559,37 @@ Panel {
     writeView()
   }
 
+  function setNotifyBack(on) {
+    notifyBack = on
+    writeView()
+  }
+
+  property var outWindows: ({})
+  readonly property bool waitingBack: Object.keys(outWindows).length > 0
+  onClaudeLimitsChanged: checkBack()
+  onAuthNoticeChanged: checkBack()
+
+  function checkBack() {
+    var out = {}
+    for (var t in outWindows) out[t] = outWindows[t]
+    for (var i = 0; i < claudeLimits.length; i++)
+      if (isOut(claudeLimits[i])) out[claudeLimits[i].title] = new Date(claudeLimits[i].resetAt).getTime()
+    if (authNotice === "sign in") { outWindows = out; return }
+    var titles = Object.keys(out)
+    var back = titles.length > 0 && titles.every(function(title) {
+      var w = glanceWindow(title)
+      return w ? !isOut(w) : out[title] <= nowMs
+    })
+    outWindows = back ? {} : out
+    if (back && notifyBack && (!root.QsWindow.window || root.QsWindow.window.screen === Quickshell.screens[0]))
+      Quickshell.execDetached(["notify-send", "-a", "Agents", "Claude is back",
+        titles.length > 1 ? titles.slice(0, -1).join(", ") + " and " + titles[titles.length - 1] + " limits have reset"
+                          : titles[0] + " limit has reset"])
+  }
+
   function writeView() {
     viewFile.setText(JSON.stringify({ battery: batteryView, scaled: batteryScaled,
-                                      graph: graphBalance ? "balance" : "today" }, null, 2) + "\n")
+                                      graph: graphBalance ? "balance" : "today", notifyBack: notifyBack }, null, 2) + "\n")
   }
 
   readonly property bool showBattery: batteryView && !!budgetToday
@@ -604,7 +641,7 @@ Panel {
 
   Timer {
     interval: 30000
-    running: root.opened || root.showGlance
+    running: root.opened || root.showGlance || root.waitingBack
     repeat: true
     onTriggered: root.nowMs = Date.now()
   }
@@ -1355,6 +1392,20 @@ Panel {
               fontFamily: root.fontFamily
               rounded: false
               onClicked: root.setView(root.batteryView, !root.batteryScaled)
+            }
+
+            Toggle {
+              id: notifyToggle
+              CursorRing { visible: root.kbKey === "notify" }
+              width: parent.width
+              label: "Tell me when Claude is back"
+              implicitHeight: Style.spacing.controlHeight
+              titleSize: Style.font.body
+              checked: root.notifyBack
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              rounded: false
+              onClicked: root.setNotifyBack(!root.notifyBack)
             }
           }
 
