@@ -44,7 +44,7 @@ the stock themes.
 
 ## Install
 
-Requires Omarchy 4 (tested on 4.0.6 and 4.5.0) and a signed-in Claude Code CLI.
+Requires Omarchy 4 (tested on 4.6.1) and a signed-in Claude Code CLI.
 
 ```bash
 omarchy plugin add https://github.com/TonciZ/omarchy-agents-budget.git --enable
