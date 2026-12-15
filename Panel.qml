@@ -552,7 +552,11 @@ Panel {
     fixedHeight: vertical ? Style.bar.iconSlot : -1
     active: root.alarming
     tooltipText: !root.showGlance || root.authNotice !== "" ? ""
-      : (root.budgetToday ? root.budgetPercent(Math.max(0, root.batteryLeft)) + " left today · " : "")
+      : (!root.budgetToday ? ""
+        : root.batteryOver ? root.budgetPercent(-root.batteryLeft) + " over today's budget · "
+        : root.showBattery && root.batteryScaled ? root.batteryText + " of 100 left of today's budget ("
+          + root.budgetPercent(Math.max(0, root.batteryLeft)) + " of the week) · "
+        : root.budgetPercent(Math.max(0, root.batteryLeft)) + " left today · ")
         + "middle click: " + (root.showBattery ? "5h and week" : "today's budget")
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.launchAgent()
