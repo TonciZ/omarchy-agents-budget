@@ -62,8 +62,8 @@ and bring the stock one back with `omarchy plugin enable omarchy.agents`.
 ## The bar pill
 
 ```
-╭ 2h 14m ████████░░░░░  63% ╮
-╰ week   ██░░░░░░░░░░░  13% ╯
+╭ 2h14 ████████░░░░░  63% ╮
+╰ week ██░░░░░░░░░░░  13% ╯
 ```
 
 | Half | Yellow from | Red from |
