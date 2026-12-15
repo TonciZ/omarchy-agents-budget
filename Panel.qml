@@ -17,7 +17,8 @@ Panel {
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property color barBackground: bar ? bar.background : Commons.Color.bar.background
-  property color warning: "#c8b45a"
+  readonly property color warning: Commons.Color.warning !== undefined ? Commons.Color.warning : fileWarning
+  property color fileWarning: "#c8b45a"
   FileView {
     path: Commons.Color.currentThemePath + "/colors.toml"
     watchChanges: true
@@ -25,7 +26,7 @@ Panel {
     onFileChanged: reload()
     onLoaded: {
       var match = text().match(/^\s*(?:yellow|color3)\s*=\s*["']?(#[0-9A-Fa-f]{6})/m)
-      if (match) root.warning = match[1]
+      if (match) root.fileWarning = match[1]
     }
   }
   readonly property color surface: Commons.Color.popups.background

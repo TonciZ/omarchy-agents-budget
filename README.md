@@ -72,8 +72,9 @@ and bring the stock one back with `omarchy plugin enable omarchy.agents`.
 | week | 85% | 90% |
 
 The panel's limit meters and the bar's alarm use the same thresholds. Yellow
-comes from your theme's `yellow` (or `color3`) in `colors.toml`, red from its
-urgent color, so the pill follows theme changes.
+is the shell's warning color (on shells older than 4.6, your theme's `yellow`
+or `color3` in `colors.toml`), red its urgent color, so the pill follows theme
+changes.
 
 When Claude's token lapses or its sign-in expires, the pill shows a yellow
 "paused" or "sign in" instead of the last numbers. Without any Claude limits
