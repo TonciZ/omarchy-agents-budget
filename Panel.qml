@@ -50,6 +50,7 @@ Panel {
   readonly property var kbStops: {
     var out = []
     if (providers.length > 1) out.push("prov")
+    if (defaultIdFor(provider) !== "") out.push("star")
     if (budgetSection.visible) {
       out.push("graph", "days", "battery")
       if (batteryView) out.push("scaled")
@@ -57,7 +58,7 @@ Panel {
     }
     return out
   }
-  readonly property var kbDays: activeTrack.budgetDays.filter(function(d) { return d.today || d.future })
+  readonly property var kbDays: panelTrack.budgetDays.filter(function(d) { return d.today || d.future })
   readonly property var kbDayRow: {
     for (var i = 0; i < kbDays.length; i++)
       if (kbDays[i].key === kbDay) return kbDays[i]
@@ -84,7 +85,7 @@ Panel {
   }
 
   function toggleCursorDay() {
-    if (kbDayRow) kbRefused = !activeTrack.toggleDayOff(kbDayRow)
+    if (kbDayRow) kbRefused = !panelTrack.toggleDayOff(kbDayRow)
   }
 
   function pressKey(action) {
@@ -94,7 +95,8 @@ Panel {
   }
 
   function pressCursor() {
-    if (kbKey === "graph") setGraphBalance(!graphBalance)
+    if (kbKey === "star") makeDefault(provider)
+    else if (kbKey === "graph") setGraphBalance(!graphBalance)
     else if (kbKey === "days") toggleCursorDay()
     else if (kbKey === "battery") setView(!batteryView, batteryScaled)
     else if (kbKey === "scaled") setView(batteryView, !batteryScaled)
@@ -103,7 +105,7 @@ Panel {
   }
 
   function revealCursor() {
-    var item = kbKey === "prov" ? providerSwitch : kbKey === "battery" ? batteryToggle
+    var item = kbKey === "prov" ? providerSwitch : kbKey === "star" ? hero : kbKey === "battery" ? batteryToggle
       : kbKey === "notify" ? notifyToggle : kbKey === "scaled" ? scaledToggle : budgetGraph
     var top = item.mapToItem(column, 0, 0).y
     var max = Math.max(0, panelFlick.contentHeight - panelFlick.height)
@@ -229,51 +231,19 @@ Panel {
 
   readonly property string budgetDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/"
 
-  readonly property string budgetPlan: claudeProvider ? String(claudeProvider.tierLabel || "") : ""
-  readonly property string budgetPlanAt: claudeProvider ? String(claudeProvider.updatedAt || "") : ""
   onClaudeProviderChanged: {
     budgetAll.recordBudget()
     budgetScoped.recordBudget()
     claudeSettings.reload()
+    agentFile.reload()
   }
+  onCodexProviderChanged: budgetCodex.recordBudget()
 
-  property var weekHistory: []
-  property bool historyReady: false
-  property var pendingWeek: null
+  WeekHistory { id: claudeHistory; path: root.budgetDir + "budget-history.json" }
+  WeekHistory { id: codexHistory; path: root.budgetDir + "budget-codex-history.json" }
 
-  FileView {
-    id: historyFile
-    path: root.budgetDir + "budget-history.json"
-    watchChanges: false
-    atomicWrites: true
-    printErrors: false
-    onLoaded: {
-      try {
-        var parsed = JSON.parse(text())
-        if (!parsed || !Array.isArray(parsed.weeks)) return
-        root.weekHistory = parsed.weeks.filter(function(w) { return w && Number(w.used) >= 0 })
-      } catch (e) { return }
-      root.historyReady = true
-      if (root.pendingWeek) root.keepWeek(root.pendingWeek)
-    }
-    onLoadFailed: function(error) {
-      if (error !== FileViewError.FileNotFound) return
-      root.historyReady = true
-      if (root.pendingWeek) root.keepWeek(root.pendingWeek)
-    }
-  }
-
-  function keepWeek(week) {
-    if (!historyReady) { pendingWeek = week; return }
-    pendingWeek = null
-    var at = new Date(week.reset).getTime()
-    if (weekHistory.some(function(w) { return Math.abs(new Date(w.reset).getTime() - at) <= 3600000 })) return
-    weekHistory = weekHistory.concat([week]).slice(-8)
-    historyFile.setText(JSON.stringify({ weeks: weekHistory }, null, 2) + "\n")
-  }
-
-  function pastWeekLabel(week) {
-    var lastReset = new Date(budgetAll.budgetState.reset).getTime() - 7 * 86400000
+  function pastWeekLabel(week, track) {
+    var lastReset = new Date(track.budgetState.reset).getTime() - 7 * 86400000
     var at = new Date(week.reset).getTime()
     if (Math.abs(at - lastReset) <= 86400000) return "Last week"
     var d = new Date(at)
@@ -282,16 +252,32 @@ Panel {
 
   BudgetTrack {
     id: budgetAll
-    onWeekEnded: function(week) { root.keepWeek(week) }
-    source: root.weeklyWindow
+    onWeekEnded: function(week) { claudeHistory.keep(week) }
+    source: root.claudeWeekly
+    planLabel: root.claudePlan
+    planAt: root.claudePlanAt
     path: root.budgetDir + "budget.json"
   }
 
   BudgetTrack {
     id: budgetScoped
     source: root.scopedWindow
+    planLabel: root.claudePlan
+    planAt: root.claudePlanAt
     path: root.scopedSlug !== "" ? root.budgetDir + "budget-" + root.scopedSlug.replace(/[^a-z0-9]+/g, "-") + ".json" : ""
   }
+
+  BudgetTrack {
+    id: budgetCodex
+    onWeekEnded: function(week) { codexHistory.keep(week) }
+    source: root.codexWeekly
+    planLabel: root.codexProvider ? String(root.codexProvider.tierLabel || "") : ""
+    planAt: root.codexProvider ? String(root.codexProvider.updatedAt || "") : ""
+    path: root.budgetDir + "budget-codex.json"
+  }
+
+  readonly property string claudePlan: claudeProvider ? String(claudeProvider.tierLabel || "") : ""
+  readonly property string claudePlanAt: claudeProvider ? String(claudeProvider.updatedAt || "") : ""
 
   readonly property string claudeSettingsPath: (Quickshell.env("CLAUDE_CONFIG_DIR") || Quickshell.env("HOME") + "/.claude") + "/settings.json"
   property string defaultModel: ""
@@ -309,9 +295,19 @@ Panel {
 
   readonly property bool useScoped: !!scopedWindow && scopedSlug !== ""
     && defaultModel.toLowerCase().indexOf(scopedSlug) >= 0
-  readonly property var activeTrack: useScoped ? budgetScoped : budgetAll
-  readonly property var activeWeekly: useScoped ? scopedWindow : weeklyWindow
-  readonly property var budgetToday: activeTrack.budgetToday
+  readonly property var claudeTrack: useScoped ? budgetScoped : budgetAll
+  function trackFor(id) { return id === "codex" ? budgetCodex : id === "claude" ? claudeTrack : null }
+
+  readonly property bool pillScoped: pillId === "claude" && useScoped
+  readonly property var activeWeekly: pillScoped ? scopedWindow : weeklyWindow
+  readonly property var budgetToday: trackFor(pillId).budgetToday
+
+  readonly property string panelId: provider ? provider.providerId : ""
+  readonly property var panelTrack: trackFor(panelId) || budgetAll
+  readonly property var panelToday: trackFor(panelId) ? panelTrack.budgetToday : null
+  readonly property bool panelScoped: panelId === "claude" && useScoped
+  readonly property var panelHistory: panelId === "codex" ? codexHistory : claudeHistory
+  readonly property var panelBaseTrack: panelId === "codex" ? budgetCodex : budgetAll
 
   function dateKey(ms) {
     var d = new Date(ms)
@@ -543,37 +539,77 @@ Panel {
     function next(): string { root.selectProvider(root.providerIndex + 1); return "ok" }
   }
 
-  readonly property var claudeProvider: {
+  function providerById(id) {
     for (var i = 0; i < providers.length; i++)
-      if (providers[i].providerId === "claude") return providers[i]
+      if (providers[i].providerId === id) return providers[i]
     return null
   }
+  readonly property var claudeProvider: providerById("claude")
+  readonly property var codexProvider: providerById("codex")
   readonly property var claudeLimits: limitWindows(claudeProvider)
+  readonly property var codexLimits: limitWindows(codexProvider)
 
-  function glanceWindow(title) {
-    for (var i = 0; i < claudeLimits.length; i++)
-      if (claudeLimits[i].title === title) return claudeLimits[i]
+  readonly property string agentDefaultPath: Quickshell.env("HOME") + "/.config/omarchy/defaults/agent"
+  property string defaultAgent: ""
+  FileView {
+    id: agentFile
+    path: root.agentDefaultPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.defaultAgent = text().trim()
+    onLoadFailed: root.defaultAgent = ""
+  }
+  readonly property string pillId: defaultAgent === "codex" ? "codex" : "claude"
+
+  function defaultIdFor(p) {
+    var id = p ? String(p.providerId || "") : ""
+    return ["claude", "codex", "opencode"].indexOf(id) >= 0 ? id : ""
+  }
+  function makeDefault(p) {
+    var id = defaultIdFor(p)
+    if (id === "" || defaultAgent === id || selectDefault.running) return
+    defaultAgent = id
+    selectDefault.command = ["sh", "-c",
+      'b=$(command -v omarchy-default-agent) && grep -q -e "--select" "$b" && exec "$b" --select "$1"; '
+      + 'd="$HOME/.config/omarchy/defaults"; mkdir -p "$d" && printf "%s\\n" "$1" > "$d/agent"', "sh", id]
+    selectDefault.running = true
+  }
+  Process {
+    id: selectDefault
+    onExited: agentFile.reload()
+  }
+  readonly property string pillName: pillId === "codex" ? "Codex" : "Claude"
+  readonly property var pillProvider: pillId === "codex" ? codexProvider : claudeProvider
+  readonly property var pillLimits: pillId === "codex" ? codexLimits : claudeLimits
+
+  function findWindow(list, title) {
+    for (var i = 0; i < list.length; i++)
+      if (list[i].title === title) return list[i]
     return null
   }
 
-  readonly property var sessionWindow: glanceWindow("Session")
-  readonly property var weeklyWindow: glanceWindow("Weekly")
+  readonly property var sessionWindow: findWindow(pillLimits, "Session")
+  readonly property var weeklyWindow: findWindow(pillLimits, "Weekly")
+  readonly property var claudeWeekly: findWindow(claudeLimits, "Weekly")
+  readonly property var codexWeekly: findWindow(codexLimits, "Weekly")
   readonly property var scopedWindow: {
     for (var i = 0; i < claudeLimits.length; i++)
       if (isModelScoped(claudeLimits[i])) return claudeLimits[i]
     return null
   }
   readonly property string scopedSlug: scopedWindow ? scopedName(scopedWindow).toLowerCase() : ""
-  function isOut(w) { return !!w && !isModelScoped(w) && w.percent >= 0.995 }
-  readonly property bool usageOut: claudeLimits.some(function(w) { return root.isOut(w) })
-  function pillColor(w, normal) {
-    return isOut(w) ? root.urgent : limitLevel(w) >= 1 ? root.warning : normal
-  }
-  readonly property string authNotice: {
-    var status = claudeProvider ? String(claudeProvider.usageStatusText || "") : ""
+  function noticeFor(p) {
+    var status = p ? String(p.usageStatusText || "") : ""
     if (status === "Limits paused") return "paused"
     if (status === "Sign-in expired" || status === "Waiting for auth") return "sign in"
     return ""
+  }
+  readonly property string authNotice: noticeFor(pillProvider)
+  function isOut(w) { return !!w && !isModelScoped(w) && w.percent >= 0.995 }
+  readonly property bool usageOut: pillLimits.some(function(w) { return root.isOut(w) })
+  function pillColor(w, normal) {
+    return isOut(w) ? root.urgent : limitLevel(w) >= 1 ? root.warning : normal
   }
   readonly property bool showGlance: !button.vertical && (!!sessionWindow || !!activeWeekly || authNotice !== "")
 
@@ -625,24 +661,39 @@ Panel {
   property var outWindows: ({})
   readonly property bool waitingBack: Object.keys(outWindows).length > 0
   onClaudeLimitsChanged: checkBack()
+  onCodexLimitsChanged: checkBack()
   onAuthNoticeChanged: checkBack()
 
   function checkBack() {
     var out = {}
     for (var t in outWindows) out[t] = outWindows[t]
-    for (var i = 0; i < claudeLimits.length; i++)
-      if (isOut(claudeLimits[i])) out[claudeLimits[i].title] = new Date(claudeLimits[i].resetAt).getTime()
-    if (authNotice === "sign in") { outWindows = out; return }
-    var titles = Object.keys(out)
-    var back = titles.length > 0 && titles.every(function(title) {
-      var w = glanceWindow(title)
-      return w ? !isOut(w) : out[title] <= nowMs
-    })
-    outWindows = back ? {} : out
-    if (back && notifyBack && (!root.QsWindow.window || root.QsWindow.window.screen === Quickshell.screens[0]))
-      Quickshell.execDetached(["notify-send", "-a", "Agents", "Claude is back",
+    var sent = []
+    var agents = [{ id: "claude", name: "Claude", list: claudeLimits, p: claudeProvider },
+                  { id: "codex", name: "Codex", list: codexLimits, p: codexProvider }]
+    for (var a = 0; a < agents.length; a++) {
+      var ag = agents[a]
+      for (var i = 0; i < ag.list.length; i++)
+        if (isOut(ag.list[i])) out[ag.id + "|" + ag.list[i].title] = new Date(ag.list[i].resetAt).getTime()
+      if (noticeFor(ag.p) === "sign in") continue
+      var keys = Object.keys(out).filter(function(k) { return k.indexOf(ag.id + "|") === 0 })
+      if (keys.length === 0) continue
+      var list = ag.list
+      var back = keys.every(function(k) {
+        var w = root.findWindow(list, k.slice(k.indexOf("|") + 1))
+        return w ? !root.isOut(w) : out[k] <= root.nowMs
+      })
+      if (!back) continue
+      keys.forEach(function(k) { delete out[k] })
+      sent.push({ name: ag.name, titles: keys.map(function(k) { return k.slice(k.indexOf("|") + 1) }) })
+    }
+    outWindows = out
+    if (sent.length === 0 || !notifyBack || (root.QsWindow.window && root.QsWindow.window.screen !== Quickshell.screens[0])) return
+    sent.forEach(function(s) {
+      var titles = s.titles
+      Quickshell.execDetached(["notify-send", "-a", "Agents", s.name + " is back",
         titles.length > 1 ? titles.slice(0, -1).join(", ") + " and " + titles[titles.length - 1] + " limits have reset"
                           : titles[0] + " limit has reset"])
+    })
   }
 
   function writeView() {
@@ -675,10 +726,11 @@ Panel {
     if (!w || w.resetAt === "") { sessionSamples = []; return }
     var list = sessionSamples
     var last = list.length > 0 ? list[list.length - 1] : null
+    if (last && last.id !== pillId) { list = []; last = null }
     if (last && w.percent < last.p) list = []
     else if (last && w.percent === last.p && nowMs - last.t < 20000) return
     list = list.filter(function(s) { return nowMs - s.t <= burnSpanMs })
-    list.push({ t: nowMs, p: w.percent })
+    list.push({ t: nowMs, p: w.percent, id: pillId })
     sessionSamples = list
   }
 
@@ -701,7 +753,7 @@ Panel {
     interval: 30000
     running: root.opened || root.showGlance || root.waitingBack
     repeat: true
-    onTriggered: root.nowMs = Date.now()
+    onTriggered: { root.nowMs = Date.now(); agentFile.reload() }
   }
 
   WidgetButton {
@@ -711,16 +763,16 @@ Panel {
     text: "󱚣"
     labelVisible: !root.showGlance
     fontSize: Style.bar.iconFont
-    fixedWidth: root.showGlance ? pill.width + Style.space(10) : (vertical ? -1 : Style.bar.iconSlot)
+    fixedWidth: root.showGlance ? pillMark.width + Style.space(4) + pill.width + Style.space(10) : (vertical ? -1 : Style.bar.iconSlot)
     fixedHeight: vertical ? Style.bar.iconSlot : -1
     active: root.alarming
-    tooltipText: !root.showGlance || root.authNotice !== "" ? ""
-      : (!root.budgetToday ? ""
+    tooltipText: !root.showGlance ? "" : root.pillName + (root.authNotice !== "" ? "" : " · "
+      + (!root.budgetToday ? ""
         : root.batteryOver ? root.budgetPercent(-root.batteryLeft) + " over today's budget · "
         : root.showBattery && root.batteryScaled ? root.batteryText + " of 100 left of today's budget ("
           + root.budgetPercent(Math.max(0, root.batteryLeft)) + " of the week) · "
         : root.budgetPercent(Math.max(0, root.batteryLeft)) + " left today · ")
-        + "middle click: " + (root.showBattery ? "5h and week" : "today's budget")
+        + "middle click: " + (root.showBattery ? "5h and week" : "today's budget"))
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.launchAgent()
       else if (buttonCode === Qt.MiddleButton) root.setView(!root.batteryView, root.batteryScaled)
@@ -728,9 +780,35 @@ Panel {
     }
 
     Item {
+      id: pillMark
+      visible: root.showGlance
+      readonly property var candidates: root.iconCandidatesForProvider(root.pillProvider, root.barBackground)
+      property string candidatesKey: candidates.join("\n")
+      property int candidateIndex: 0
+      onCandidatesKeyChanged: candidateIndex = 0
+      width: Style.space(14)
+      height: width
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.right: pill.left
+      anchors.rightMargin: Style.space(4)
+
+      Image {
+        anchors.fill: parent
+        source: pillMark.candidateIndex < pillMark.candidates.length ? pillMark.candidates[pillMark.candidateIndex] : ""
+        sourceSize.width: pillMark.width * 2
+        sourceSize.height: pillMark.height * 2
+        fillMode: Image.PreserveAspectFit
+        onStatusChanged: if (status === Image.Error && pillMark.candidateIndex < pillMark.candidates.length)
+          Qt.callLater(function() { pillMark.candidateIndex++ })
+      }
+    }
+
+    Item {
       id: pill
       visible: root.showGlance
-      anchors.centerIn: parent
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.horizontalCenterOffset: (pillMark.width + Style.space(4)) / 2
       width: Style.space(112)
       height: root.pillHalfHeight * 2 + pillDivider.height
       layer.enabled: true
@@ -755,7 +833,7 @@ Panel {
           height: 1
           color: root.barBackground
         }
-        PillHalf { window: root.activeWeekly; label: root.useScoped ? root.scopedSlug : "week" }
+        PillHalf { window: root.activeWeekly; label: root.pillScoped ? root.scopedSlug : "week" }
       }
 
       Item {
@@ -770,7 +848,7 @@ Panel {
           color: root.track
         }
 
-        BatteryText { color: (root.batteryOver && !root.useScoped) || root.usageOut ? root.urgent : button.foreground }
+        BatteryText { color: (root.batteryOver && !root.pillScoped) || root.usageOut ? root.urgent : button.foreground }
 
         Item {
           id: batteryFill
@@ -899,6 +977,8 @@ Panel {
     id: track
     property var source: null
     property string path: ""
+    property string planLabel: ""
+    property string planAt: ""
 
     property var budgetState: ({ reset: "", days: {}, off: [] })
     property bool budgetLoaded: false
@@ -966,12 +1046,12 @@ Panel {
       var storedPlan = String(budgetState.plan || "")
       var pending = String(budgetState.planNext || "")
       var pendingAt = String(budgetState.planNextAt || "")
-      var plan = root.budgetPlan || storedPlan
+      var plan = track.planLabel || storedPlan
       var rebase = fresh ? null : (budgetState.rebase || null)
       var changed = !fresh && storedPlan !== "" && plan !== storedPlan
-      var switched = changed && pending === plan && pendingAt !== "" && pendingAt !== root.budgetPlanAt
+      var switched = changed && pending === plan && pendingAt !== "" && pendingAt !== track.planAt
       var planNext = changed && !switched ? plan : ""
-      var planNextAt = changed && !switched ? (pending === plan && pendingAt !== "" ? pendingAt : root.budgetPlanAt) : ""
+      var planNextAt = changed && !switched ? (pending === plan && pendingAt !== "" ? pendingAt : track.planAt) : ""
       if (changed && !switched) plan = storedPlan
       if (switched) {
         days = {}
@@ -1109,6 +1189,45 @@ Panel {
     }
   }
 
+  component WeekHistory: Item {
+    id: hist
+    property string path: ""
+    property var weeks: []
+    property bool ready: false
+    property var pending: null
+
+    function keep(week) {
+      if (!ready) { pending = week; return }
+      pending = null
+      var at = new Date(week.reset).getTime()
+      if (weeks.some(function(w) { return Math.abs(new Date(w.reset).getTime() - at) <= 3600000 })) return
+      weeks = weeks.concat([week]).slice(-8)
+      histFile.setText(JSON.stringify({ weeks: weeks }, null, 2) + "\n")
+    }
+
+    FileView {
+      id: histFile
+      path: hist.path
+      watchChanges: false
+      atomicWrites: true
+      printErrors: false
+      onLoaded: {
+        try {
+          var parsed = JSON.parse(text())
+          if (!parsed || !Array.isArray(parsed.weeks)) return
+          hist.weeks = parsed.weeks.filter(function(w) { return w && Number(w.used) >= 0 })
+        } catch (e) { return }
+        hist.ready = true
+        if (hist.pending) hist.keep(hist.pending)
+      }
+      onLoadFailed: function(error) {
+        if (error !== FileViewError.FileNotFound) return
+        hist.ready = true
+        if (hist.pending) hist.keep(hist.pending)
+      }
+    }
+  }
+
   component PillHalf: Item {
     id: half
     property var window: null
@@ -1234,6 +1353,20 @@ Panel {
             foreground: root.foreground
             fontFamily: root.fontFamily
 
+            trailingControl: Component {
+              PanelActionButton {
+                readonly property bool on: root.defaultIdFor(root.provider) !== "" && root.defaultIdFor(root.provider) === root.defaultAgent
+                visible: root.defaultIdFor(root.provider) !== ""
+                iconText: on ? "󰓎" : "󰓒"
+                tooltipText: on ? "Default agent: the bar pill and right click use it"
+                  : "Make " + (root.provider ? root.provider.providerName : "") + " the default agent"
+                foreground: on ? Commons.Color.accent : root.foreground
+                fontFamily: root.fontFamily
+                hasCursor: root.kbKey === "star"
+                onClicked: root.makeDefault(root.provider)
+              }
+            }
+
             iconComponent: Component {
               Item {
                 id: heroMark
@@ -1350,16 +1483,16 @@ Panel {
 
           Column {
             id: budgetSection
-            visible: !!root.provider && root.provider.providerId === "claude" && !!root.budgetToday
+            visible: !!root.panelToday
             width: parent.width
             spacing: Style.space(4)
 
-            readonly property var today: root.budgetToday
+            readonly property var today: root.panelToday
             readonly property bool over: !!today && today.over
 
             PanelSectionHeader {
               width: parent.width
-              text: root.useScoped ? "DAILY BUDGET · " + root.scopedSlug.toUpperCase() : "DAILY BUDGET"
+              text: root.panelScoped ? "DAILY BUDGET · " + root.scopedSlug.toUpperCase() : "DAILY BUDGET"
               foreground: root.foreground
               fontFamily: root.fontFamily
             }
@@ -1433,10 +1566,10 @@ Panel {
               cursorDay: root.kbDayRow
               refused: root.kbRefused
               width: parent.width
-              days: root.activeTrack.budgetDays
+              days: root.panelTrack.budgetDays
               balanceView: root.graphBalance
               onToggled: root.setGraphBalance(!root.graphBalance)
-              onDayOffToggled: function(row) { root.activeTrack.toggleDayOff(row) }
+              onDayOffToggled: function(row) { root.panelTrack.toggleDayOff(row) }
             }
 
             Item { width: 1; height: Style.space(2) }
@@ -1475,7 +1608,8 @@ Panel {
               id: notifyToggle
               CursorRing { visible: root.kbKey === "notify" }
               width: parent.width
-              label: "Tell me when Claude is back"
+              label: root.codexProvider && root.claudeProvider ? "Tell me when Claude or Codex is back"
+                : root.codexProvider ? "Tell me when Codex is back" : "Tell me when Claude is back"
               implicitHeight: Style.spacing.controlHeight
               titleSize: Style.font.body
               checked: root.notifyBack
@@ -1851,10 +1985,10 @@ Panel {
         rows.push({ label: "Today has", value: root.budgetPercent(t.budget), alarm: t.budget < 0, bold: true })
       }
       rows.push({ label: "Days off", value: off.length ? off.join(", ") : "none" })
-      if (balanceView && root.weekHistory.length > 0) {
-        var past = root.weekHistory.slice().reverse()
+      if (balanceView && root.panelHistory.weeks.length > 0) {
+        var past = root.panelHistory.weeks.slice().reverse()
         var last = past[0]
-        rows.push({ label: root.pastWeekLabel(last) + (root.useScoped ? ", all models" : ""),
+        rows.push({ label: root.pastWeekLabel(last, root.panelBaseTrack) + (root.panelScoped ? ", all models" : ""),
                     value: Math.round(last.used * 100) + "%"
                       + (last.over > 0 ? " · " + last.over + (last.over === 1 ? " day over" : " days over") : "")
                       + (last.off > 0 ? " · " + last.off + (last.off === 1 ? " day off" : " days off") : ""),

@@ -2,10 +2,10 @@
 
 <img src="preview.png" width="452" alt="Agents Budget: the bar pill and the panel">
 
-The Omarchy **Agents** bar widget with two additions for Claude Code users:
+The Omarchy **Agents** bar widget with these additions for Claude Code and Codex users:
 
-- **A usage pill in the bar.** Claude's 5-hour session on top, the weekly
-  limit below, each with its percentage inside. The session half is labelled
+- **A usage pill in the bar.** Your default agent's (Claude or Codex) 5-hour
+  session on top, the weekly limit below, each with its percentage inside. The session half is labelled
   with the time until it resets. The text inverts where the fill covers it,
   like a phone battery.
 - **A battery view with 5h momentum.** Today's budget as one battery, with
@@ -13,6 +13,7 @@ The Omarchy **Agents** bar widget with two additions for Claude Code users:
 - **A daily budget in the panel.** Your weekly limit split into a running
   daily allowance, so you can pace a week of work instead of finding out on
   day five that it is gone. Mark days off and their share goes to the rest.
+  Claude and Codex each have their own.
 
 Everything else is the Agents panel as Omarchy 4.0.6 shipped it: limits,
 tokens by day, tokens by model, cross-machine sync, and one tab for each agent
@@ -44,7 +45,10 @@ the stock themes.
 
 ## Install
 
-Requires Omarchy 4 (tested on 4.6.1) and a signed-in Claude Code CLI.
+Requires Omarchy 4 (tested on 4.6.1) and a signed-in Claude Code or Codex
+CLI. For Codex the collector needs the `codex` program on your PATH. If you
+only have the ChatGPT desktop app, it ships one: link it with
+`ln -s /usr/lib/chatgpt/resources/codex ~/.local/bin/codex`.
 
 ```bash
 omarchy plugin add https://github.com/TonciZ/omarchy-agents-budget.git --enable
@@ -66,6 +70,11 @@ the stock widget back in its place, and so does
 
 ## The bar pill
 
+The pill shows your default agent: Codex when it is `codex`, Claude
+otherwise. Its mark sits left of the pill. Switch with the star in the panel
+header (it saves the choice without opening the agent) or with
+`omarchy default agent codex` (which also opens it).
+
 ```
 ╭ 2h14 ████████░░░░░  63% ╮
 ╰ week ██░░░░░░░░░░░  13% ╯
@@ -76,7 +85,7 @@ the stock widget back in its place, and so does
 | 5h session | 70% | used up (100%) |
 | week | 85% | used up (100%) |
 
-Red on the pill means no more Claude usage: the 5h session or the week is
+Red on the pill means no more usage for that agent: the 5h session or the week is
 used up. Then the battery number, or the labels of the split view, turn red
 as well, whichever window the pill draws. A model limit such as Fable never
 turns the pill red, since other models still work. Two more reds were always
@@ -364,12 +373,15 @@ snapshot is a few KB. Anything past a limit is ignored, never an error.
 
 - Bar: left click opens the panel, right click launches your default agent
   (`omarchy default agent claude`), middle click switches the battery view.
+- Panel header: the star is filled on the default agent. Click an empty one
+  to make that tab's agent the default; the pill follows. Claude, Codex and
+  OpenCode have one. The daily budget in the panel follows the tab you read.
   Hovering the pill says what is left today and what middle click switches to.
 - Budget graph: left click switches Today and Balance views, right click a
   day marks it off.
 - Panel keyboard: Tab and Shift+Tab walk the controls (the subscription
   chips when there is more than one, the budget graph, the days, and the
-  switches) and wrap inside the panel. This differs from Omarchy's own
+  switches, and the star) and wrap inside the panel. This differs from Omarchy's own
   panels, where Tab moves to the neighboring bar panel; here it only does
   that on a tab with no controls at all. A clear outline shows where you are. Enter or
   Space presses it: on the graph it switches Today and Balance, on the days it
