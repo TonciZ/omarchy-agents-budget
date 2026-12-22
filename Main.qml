@@ -241,6 +241,12 @@ Item {
     return tier.replace(/^(pro|free)(\s+\d+x)$/i, "Max$2")
   }
 
+  function accountTag(list) {
+    if (!Array.isArray(list) || list.length < 2) return ""
+    var on = list.filter(function(a) { return a && a.active })[0]
+    return on ? String(on.id || "").replace(/[^A-Za-z0-9_-]+/g, "-") : ""
+  }
+
   function displayProvider(record) {
     var stats = syncedStatsFor(String(record.id))
     var synced = !!stats
@@ -258,6 +264,7 @@ Item {
       limits: Array.isArray(record.limits) ? record.limits : [],
       tierLabel: planLabel(String(record.tierLabel || "")),
       updatedAt: String(record.updatedAt || ""),
+      accountTag: accountTag(record.accounts),
       balance: balanceValue(record.balance),
 
       todayPrompts: synced ? numberValue(stats.todayPrompts) : numberValue(record.todayPrompts),
@@ -614,9 +621,12 @@ Item {
         acc.hasLocalStats = acc.hasLocalStats || stats.hasLocalStats !== false
         acc.hasPromptStats = acc.hasPromptStats || stats.hasPromptStats !== false
         var additive = textValue(stats.scope) !== "account"
-        acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
-        acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
-        acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
+        if (dateString(new Date(textValue(snapshot.updatedAt))) === dates[6]) {
+          acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
+          acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
+          acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
+          combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
+        }
         acc.totalPrompts = combineNumber(additive, acc.totalPrompts, stats.totalPrompts)
         acc.totalSessions = combineNumber(additive, acc.totalSessions, stats.totalSessions)
         var activeDates = plainArray(stats.activeDates, syncMaxDates)
@@ -625,7 +635,6 @@ Item {
           if (activeDate !== "") acc.activeDates[activeDate] = true
         }
         acc.activeDays = Math.max(acc.activeDays, numberValue(stats.activeDays))
-        combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
 
         var recent = plainArray(stats.recentDays, syncMaxRecentDays)
         for (var r = 0; r < recent.length; r++) {

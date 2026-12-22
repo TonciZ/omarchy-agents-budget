@@ -256,7 +256,7 @@ Panel {
     source: root.claudeWeekly
     planLabel: root.claudePlan
     planAt: root.claudePlanAt
-    path: root.budgetDir + "budget.json"
+    path: root.budgetDir + "budget" + root.claudeAccountTag + ".json"
   }
 
   BudgetTrack {
@@ -264,7 +264,7 @@ Panel {
     source: root.scopedWindow
     planLabel: root.claudePlan
     planAt: root.claudePlanAt
-    path: root.scopedSlug !== "" ? root.budgetDir + "budget-" + root.scopedSlug.replace(/[^a-z0-9]+/g, "-") + ".json" : ""
+    path: root.scopedSlug !== "" ? root.budgetDir + "budget-" + root.scopedSlug.replace(/[^a-z0-9]+/g, "-") + root.claudeAccountTag + ".json" : ""
   }
 
   BudgetTrack {
@@ -273,9 +273,11 @@ Panel {
     source: root.codexWeekly
     planLabel: root.codexProvider ? String(root.codexProvider.tierLabel || "") : ""
     planAt: root.codexProvider ? String(root.codexProvider.updatedAt || "") : ""
-    path: root.budgetDir + "budget-codex.json"
+    path: root.budgetDir + "budget-codex" + root.codexAccountTag + ".json"
   }
 
+  readonly property string claudeAccountTag: claudeProvider && claudeProvider.accountTag ? "-account-" + claudeProvider.accountTag : ""
+  readonly property string codexAccountTag: codexProvider && codexProvider.accountTag ? "-account-" + codexProvider.accountTag : ""
   readonly property string claudePlan: claudeProvider ? String(claudeProvider.tierLabel || "") : ""
   readonly property string claudePlanAt: claudeProvider ? String(claudeProvider.updatedAt || "") : ""
 
@@ -331,7 +333,7 @@ Panel {
   }
 
   function budgetKey(bounds, index) {
-    var reset = new Date(bounds[7])
+    var reset = new Date(Math.round(bounds[7] / 60000) * 60000)
     var late = reset.getHours() * 60 + reset.getMinutes() >= 12 * 60
     var back = (late ? 0 : 1) + 6 - index
     return dateKey(new Date(reset.getFullYear(), reset.getMonth(), reset.getDate() - back, 12).getTime())
@@ -984,9 +986,9 @@ Panel {
     property bool budgetLoaded: false
     signal weekEnded(var week)
 
-    function weekSummary() {
+    function weekSummary(now) {
       var end = new Date(budgetState.reset).getTime()
-      if (!isFinite(end) || end > root.nowMs) return null
+      if (!isFinite(end) || end > now) return null
       var bounds = root.budgetBounds(end)
       var shares = budgetShares(bounds)
       var used = -1, over = 0
@@ -1003,24 +1005,40 @@ Panel {
     FileView {
       id: budgetFile
       path: track.path
-      watchChanges: false
+      watchChanges: true
+      onFileChanged: reload()
       atomicWrites: true
       printErrors: false
       onLoaded: {
+        var raw = text()
+        var good = false
         try {
-          var parsed = JSON.parse(text())
-          if (parsed && parsed.days) track.budgetState = parsed
+          var parsed = JSON.parse(raw)
+          if (parsed && parsed.days && typeof parsed.days === "object" && Array.isArray(parsed.off || [])) { track.budgetState = parsed; good = true }
         } catch (e) {}
+        if (!good && raw.trim() !== "") damagedFile.setText(raw)
+        if (track.budgetLoaded) return
         track.budgetLoaded = true
         track.recordBudget()
       }
-      onLoadFailed: {
+      onLoadFailed: function(error) {
+        if (error !== FileViewError.FileNotFound) return
         track.budgetLoaded = true
         track.recordBudget()
       }
     }
 
-    onSourceChanged: recordBudget()
+    FileView {
+      id: damagedFile
+      path: track.path === "" ? "" : track.path + ".bad"
+      preload: false
+      watchChanges: false
+      atomicWrites: true
+      printErrors: false
+    }
+
+    onSourceChanged: Qt.callLater(recordBudget)
+    onPathChanged: { budgetLoaded = false; budgetState = { reset: "", days: {}, off: [] } }
 
     function recordBudget() {
       var w = track.source
@@ -1028,9 +1046,10 @@ Panel {
       var reset = new Date(w.resetAt).getTime()
       if (!isFinite(reset)) return
       var bounds = root.budgetBounds(reset)
-      var index = root.budgetIndex(bounds, root.nowMs)
+      var now = Date.now()
+      var index = root.budgetIndex(bounds, now)
       var fresh = !budgetState.reset || Math.abs(new Date(budgetState.reset).getTime() - reset) > 3600000
-      var ended = fresh ? weekSummary() : null
+      var ended = fresh ? weekSummary(now) : null
       if (ended) weekEnded(ended)
       var days = {}
       if (!fresh) {
@@ -1095,6 +1114,7 @@ Panel {
     function isDayOff(key) { return (budgetState.off || []).indexOf(key) >= 0 }
 
     function toggleDayOff(row) {
+      if (!budgetLoaded) return false
       if (!row || (!row.today && !row.future)) return false
       var off = (budgetState.off || []).slice()
       var at = off.indexOf(row.key)

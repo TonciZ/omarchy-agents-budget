@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.tonciz.agents-budget",
   "name": "Agents Budget",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "author": "Tonči Žižić",
   "license": "MIT",
   "description": "The Omarchy Agents panel plus a daily budget for Claude and Codex: a split 5h/week pill in the bar for your default agent and a running daily allowance with carry-over in the panel.",
